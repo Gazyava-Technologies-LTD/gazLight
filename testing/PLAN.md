@@ -6,6 +6,9 @@
 
 For 0.2.0 the same game test also checks the top-level options screen, keyboard and SDL mouse input in compact and expanded layouts, an empty favorite scope, and modal input isolation. Compare the 1024×640 captures at 1× and 2× and the 854×480 and 640×480 compact views. Check the inventory figure against the twelve diamonds placed by the test server. In chat the saved selection must cover the first of two identical Cyrillic words. The server opens a placed chest, keeps it open during one search and closes it during the next. The stale screen must never return.
 
+## 0.3.0 search
+Run `.\gradlew.bat --offline clean build searchBenchmark runClientGameTest`. See [the search protocol and measurements](SEARCH.md). The JVM suite exercises RU/EN matches, bounds, malformed dictionaries, filters, weights, selection invalidation and late workers. ClientGameTest checks the packaged mod, real item properties, preview-only intents, ranking contributions, live reload and superseded queries. Inspect the screenshots named rank, weights, intents and help.
+
 ## Full milestone matrix
 Use deterministic fixtures, fake clocks and seeded randomized JVM tests for domain logic. Run client smoke tests against the actual distribution. Report toolchain, hardware, sample size, commit and skipped checks. Keep sensitive data out of fixtures.
 - Search fixtures: алмаз, diamond, almaz, фдьфя, diamnd → diamond in top results. Exact ID wins. Switch language mid-query. Force slow A after fast B and verify B remains. Empty and invalid queries never execute. Test quoted tags, unmatched quotes, aliases and malicious JSON.

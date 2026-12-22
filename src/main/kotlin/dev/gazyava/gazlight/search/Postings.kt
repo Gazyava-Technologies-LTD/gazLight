@@ -9,7 +9,7 @@ internal fun checkSearchActive() {
 }
 
 // IDs arrive in strictly increasing order except for a repeated alias of the same item.
-private class Ids {
+internal class Ids {
     private var data = IntArray(1)
     var size = 0
         private set
@@ -41,6 +41,7 @@ internal class Postings(private val items: List<ItemHit>) {
     private val initials = HashMap<String, Ids>()
     private val yo = HashMap<String, Ids>()
     private val grams = HashMap<Int, Ids>()
+    private val single = HashMap<Char, BitSet>()
     private val categories = ItemIntent.entries.associateWith { BitSet() }
     private val vocabulary: Array<String>
 
@@ -73,6 +74,13 @@ internal class Postings(private val items: List<ItemHit>) {
         // Index bigrams once per distinct word, never once per document.
         for ((id, word) in vocabulary.withIndex()) {
             if (id % 1024 == 0) checkSearchActive()
+            val ids = words.getValue(word)
+            for (char in word) {
+                // Limit dense postings to the two target alphabets and digits.
+                if (char in 'a'..'z' || char in 'а'..'я' || char in '0'..'9' || char == 'ё') {
+                    ids.includeIn(single.getOrPut(char) { BitSet() })
+                }
+            }
             for (i in 1 until word.length) grams.getOrPut(gram(word, i)) { Ids() }.add(id)
         }
     }
@@ -168,9 +176,12 @@ internal class Postings(private val items: List<ItemHit>) {
                 }
                 MatchKind.SUBSTRING -> {
                     if (part.length == 1) {
-                        for ((index, word) in vocabulary.withIndex()) {
-                            if (index and 1023 == 0) checkSearchActive()
-                            if (part in word) words.getValue(word).includeIn(ids)
+                        val indexed = single[part[0]]
+                        if (indexed != null) ids.or(indexed) else {
+                            for ((index, word) in vocabulary.withIndex()) {
+                                if (index and 1023 == 0) checkSearchActive()
+                                if (part in word) words.getValue(word).includeIn(ids)
+                            }
                         }
                     } else {
                         var rarest: Ids? = null

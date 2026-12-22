@@ -50,6 +50,16 @@ test {
     useJUnit()
 }
 
+tasks.register('searchBenchmark', JavaExec) {
+    group = 'verification'
+    description = 'Measure bilingual item search without loading Minecraft'
+    dependsOn tasks.testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.gazyava.gazlight.search.SearchBenchmark'
+    minHeapSize = '256m'
+    maxHeapSize = '2g'
+}
+
 fabricApi.configureTests {
     createSourceSet = true
     modId = 'gazlight_smoke'

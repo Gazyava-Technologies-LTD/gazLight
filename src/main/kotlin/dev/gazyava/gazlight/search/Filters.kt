@@ -1,5 +1,6 @@
 package dev.gazyava.gazlight.search
 
+import java.util.BitSet
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -38,36 +39,18 @@ private val numberSyntax = Regex("""(>=|<=|>|<|=)?([+-]?(?:[0-9]+(?:\.[0-9]+)?|\
 private val tagSyntax = Regex("""[a-z0-9_.-]+:[a-z0-9_./-]+""")
 private val namespaceSyntax = Regex("""[a-z0-9_.-]+""")
 
+@ConsistentCopyVisibility
 data class ItemFilter internal constructor(
     val field: Field, val value: String, val operator: String = "", val threshold: Double = 0.0
 ) {
     val needsWorld get() = field != Field.MOD && !(field == Field.TYPE && (value == "block" || value == "item"))
 
-    fun accepts(item: ItemHit): Boolean {
-        val facts = item.facts
-        return when (field) {
-            Field.MOD -> item.id.startsWith(value) && item.id.getOrNull(value.length) == ':'
-            Field.TAG -> facts != null && value in facts.tags
-            Field.RARITY -> facts?.rarity == value
-            Field.ENCHANTABLE -> facts?.enchantable == (value == "true")
-            Field.TYPE -> when (value) {
-                "block" -> item.block
-                "item" -> !item.block
-                "food" -> facts?.food != null
-                "armor" -> facts != null && armorTags.any { it in facts.tags }
-                else -> facts != null && toolTags[value] in facts.tags
-            }
-            else -> {
-                val actual = field.number(facts)?.takeIf { it.isFinite() } ?: return false
-                when (operator) {
-                    ">" -> actual > threshold
-                    ">=" -> actual >= threshold
-                    "<" -> actual < threshold
-                    "<=" -> actual <= threshold
-                    else -> actual == threshold
-                }
-            }
-        }
+    internal fun acceptsNumber(actual: Double): Boolean = actual.isFinite() && when (operator) {
+        ">" -> actual > threshold
+        ">=" -> actual >= threshold
+        "<" -> actual < threshold
+        "<=" -> actual <= threshold
+        else -> actual == threshold
     }
 
     companion object {
@@ -91,6 +74,63 @@ data class ItemFilter internal constructor(
             }
             return if (valid) ItemFilter(field, value) else null
         }
+    }
+}
+
+/** Narrow ordinal sets with categorical postings before scanning primitive numeric columns. */
+internal class FilterPostings(private val items: List<ItemHit>) {
+    private val scalar = Field.entries.filterNot { it.numeric }.associateWith { HashMap<String, Ids>() }
+    private val numbers = Field.entries.filter { it.numeric }.associateWith { DoubleArray(items.size) }
+
+    init {
+        for ((id, item) in items.withIndex()) {
+            if (id and 255 == 0) checkSearchActive()
+            val facts = item.facts
+            fun add(field: Field, value: String) = scalar.getValue(field).getOrPut(value) { Ids() }.add(id)
+            add(Field.MOD, item.id.substringBefore(':'))
+            add(Field.TYPE, if (item.block) "block" else "item")
+            for ((field, column) in numbers) column[id] = field.number(facts) ?: Double.NaN
+            if (facts == null) continue
+            if (facts.food != null) add(Field.TYPE, "food")
+            for ((name, tag) in toolTags) if (tag in facts.tags) add(Field.TYPE, name)
+            if (armorTags.any { it in facts.tags }) add(Field.TYPE, "armor")
+            for (tag in facts.tags) add(Field.TAG, tag)
+            facts.rarity?.let { add(Field.RARITY, it) }
+            facts.enchantable?.let { add(Field.ENCHANTABLE, it.toString()) }
+        }
+    }
+
+    fun allowed(matches: List<Matches>, filters: List<ItemFilter>, context: SearchContext): BitSet? {
+        if (filters.isEmpty() && context.scope == ItemScope.ALL) return null
+        val ids = BitSet()
+        fun include(field: Field, value: String, result: BitSet) {
+            scalar.getValue(field)[value]?.includeIn(result)
+        }
+        when (context.scope) {
+            ItemScope.ALL -> for (match in matches) ids.or(match.ids)
+            ItemScope.BLOCKS -> include(Field.TYPE, "block", ids)
+            ItemScope.ITEMS -> include(Field.TYPE, "item", ids)
+            ItemScope.FAVORITES -> for (key in context.pins) {
+                val id = items.binarySearchBy(key) { it.id }
+                if (id >= 0) ids.set(id)
+            }
+        }
+        for (rule in filters) if (!rule.field.numeric) {
+            val matching = BitSet()
+            include(rule.field, rule.value, matching)
+            ids.and(matching)
+        }
+        for (rule in filters) if (rule.field.numeric) {
+            val column = numbers.getValue(rule.field)
+            var id = ids.nextSetBit(0)
+            var checked = 0
+            while (id >= 0) {
+                if (checked++ and 1023 == 0) checkSearchActive()
+                if (!rule.acceptsNumber(column[id])) ids.clear(id)
+                id = ids.nextSetBit(id + 1)
+            }
+        }
+        return ids
     }
 }
 

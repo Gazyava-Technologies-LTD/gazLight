@@ -41,8 +41,8 @@ class SearchScreen internal constructor(
     val selectedTrace get() = nav.trace
     val searchPending get() = nav.pending || state.rebuilding || state.index == null && !state.failed
     val engineNanos get() = nav.page?.engineNanos ?: 0L
-    var visibleNanos = 0L
-        private set
+    val visibleNanos get() = if (lastDrawn == nav.startedNanos) firstFrameNanos else 0L
+    private var firstFrameNanos = 0L
     private var lastDrawn = 0L
     private val index get() = state.index.takeUnless { state.rebuilding }
     val layer get() = nav.layer
@@ -303,7 +303,7 @@ class SearchScreen internal constructor(
         if (nav.modal) painter.menu(g, layout, nav, menuLabels(), mouseX, mouseY)
         if (nav.page != null && lastDrawn != nav.startedNanos) {
             lastDrawn = nav.startedNanos
-            visibleNanos = System.nanoTime() - lastDrawn
+            firstFrameNanos = System.nanoTime() - lastDrawn
         }
     }
 }

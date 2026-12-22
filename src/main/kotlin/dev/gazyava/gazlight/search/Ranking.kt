@@ -51,13 +51,6 @@ data class SearchContext(
     val nowMs: Long = 0,
     val weights: Weights = Weights()
 ) {
-    fun permits(hit: ItemHit) = when (scope) {
-        ItemScope.ALL -> true
-        ItemScope.BLOCKS -> hit.block
-        ItemScope.ITEMS -> !hit.block
-        ItemScope.FAVORITES -> hit.id in pins
-    }
-
     internal fun trace(hit: ItemHit, match: Matches): RankTrace {
         val history = usage[hit.id]
         val frequency = if (history == null) 0.0 else ln1p(history.count.coerceIn(0, 255).toDouble()) / ln1p(255.0)

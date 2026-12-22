@@ -9,7 +9,8 @@ enum class SearchIssue { QUOTE, FIELD, VALUE, CONFLICT, TOO_LONG, WORLD, UNAVAIL
 
 data class Query(
     val raw: String, val route: Route, val text: String = "", val literal: Boolean = false,
-    val filters: List<ItemFilter> = emptyList(), val issue: SearchIssue? = null, val detail: String = ""
+    val filters: List<ItemFilter> = emptyList(), val issue: SearchIssue? = null, val detail: String = "",
+    val proposals: List<Proposal> = emptyList(), val alias: Alias? = null
 ) {
     // Includes the slash and every following character, even trailing whitespace and unmatched quotes.
     val command get() = if (route == Route.COMMAND) raw.trimStart() else null

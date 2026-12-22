@@ -11,7 +11,7 @@ data class ItemHit(
 data class ItemSnapshot(val index: ItemIndex? = null, val failed: Boolean = false)
 data class SearchPage(val query: Query, val results: List<RankedItem> = emptyList(), val total: Int = results.size)
 
-class ItemIndex(items: List<ItemHit>) {
+class ItemIndex(items: List<ItemHit>, private val dictionary: IntentDictionary = IntentDictionary.bundled) {
     private val entries = items.sortedBy { it.id }
     private val postings = Postings(entries)
     private val namespaces = entries.mapTo(mutableSetOf("minecraft")) { it.id.substringBefore(':') }
@@ -22,13 +22,24 @@ class ItemIndex(items: List<ItemHit>) {
 
     fun search(input: String, context: SearchContext = SearchContext(), limit: Int = 256): SearchPage {
         require(limit > 0)
-        val query = Query.parse(input, namespaces)
-        if (query.issue != null || query.route == Route.HELP) return SearchPage(query)
+        val parsed = Query.parse(input, namespaces)
+        if (parsed.issue != null || parsed.route == Route.HELP) return SearchPage(parsed)
+        val query = if (postings.exactName(parsed.text)) parsed
+            else dictionary.resolve(parsed, context.scope == ItemScope.ALL)
+        if (query.issue != null || query.proposals.isNotEmpty()) return SearchPage(query)
         if (query.route !in listOf(Route.SEARCH, Route.ITEMS, Route.ACTIONS, Route.DIAGNOSTICS)) {
             return SearchPage(query.copy(issue = SearchIssue.UNAVAILABLE))
         }
         if (!hasFacts && query.filters.any { it.needsWorld }) return SearchPage(query.copy(issue = SearchIssue.WORLD))
-        val matches = postings.lookup(query.text, emptyList(), query.literal)
+        query.alias?.let { alias ->
+            val target = postings.target(alias.item) ?: return SearchPage(query.copy(issue = SearchIssue.UNAVAILABLE))
+            return rank(query, listOf(target), context, limit)
+        }
+        val category = dictionary.category(query)
+        val matches = postings.lookup(query.text, dictionary.synonyms(query), query.literal, category)
+        if (!hasFacts && (category == ItemIntent.FOOD || category == ItemIntent.LIGHT) && matches.all { it.ids.isEmpty }) {
+            return SearchPage(query.copy(issue = SearchIssue.WORLD))
+        }
         return rank(query, matches, context, limit)
     }
 

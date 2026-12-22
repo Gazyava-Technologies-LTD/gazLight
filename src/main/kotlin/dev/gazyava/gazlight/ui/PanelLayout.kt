@@ -36,6 +36,8 @@ class PanelLayout(width: Int, height: Int) {
 
     fun row(slot: Int) = Box(list.x + 6, list.y + 19 + slot * rowHeight, list.w - 12, rowHeight - 1)
 
+    fun proposal(count: Int, index: Int) = Box(body.x + 12, body.centerY - count * 11 + 22 * index, body.w - 24, 21)
+
     fun rowAt(x: Int, y: Int): Int? {
         val slot = (y - list.y - 19) / rowHeight
         return slot.takeIf { it in 0 until rows && row(it).contains(x, y) }

@@ -1,8 +1,10 @@
 package dev.gazyava.gazlight.ui
 
+import dev.gazyava.gazlight.search.AliasAction
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemIndex
 import dev.gazyava.gazlight.search.ItemScope
+import dev.gazyava.gazlight.search.Route
 import dev.gazyava.gazlight.search.SearchContext
 import dev.gazyava.gazlight.search.SearchPage
 
@@ -25,6 +27,9 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
     var option = 0
         private set
     val item get() = hits.getOrNull(selected)
+    val proposals get() = page?.query?.proposals.orEmpty()
+    val proposal get() = proposals.getOrNull(selected)
+    val openActions get() = page?.query?.route == Route.ACTIONS || page?.query?.alias?.action == AliasAction.ACTIONS
     val modal get() = layer != Layer.LIST && layer != Layer.PREVIEW
     val favorite get() = item?.id in favorites
     private var parent = Layer.LIST
@@ -54,7 +59,11 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
     }
 
     fun select(position: Int) {
-        selected = position.coerceIn(0, maxOf(0, hits.lastIndex))
+        selected = position.coerceIn(0, maxOf(0, hits.lastIndex, proposals.lastIndex))
+        if (proposals.isNotEmpty()) {
+            first = 0
+            return
+        }
         first = first.coerceIn(maxOf(0, selected - rows + 1), minOf(selected, maxOf(0, hits.size - rows)))
     }
 
@@ -79,7 +88,7 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
     }
 
     fun show(target: Layer) {
-        if ((target == Layer.PREVIEW || target == Layer.ACTIONS) && item == null) return
+        if (target == Layer.PREVIEW && item == null && proposal == null || target == Layer.ACTIONS && item == null) return
         if (target == Layer.PREVIEW) forward.clear()
         if (modal) layer = parent
         parent = layer

@@ -38,12 +38,14 @@ internal class Postings(private val items: List<ItemHit>) {
     private val initials = HashMap<String, Ids>()
     private val yo = HashMap<String, Ids>()
     private val grams = HashMap<Int, Ids>()
+    private val categories = ItemIntent.entries.associateWith { BitSet() }
     private val vocabulary: Array<String>
 
     init {
         for ((ordinal, item) in items.withIndex()) {
             if (ordinal % 256 == 0) checkSearchActive()
             require(ordinal == 0 || items[ordinal - 1].id != item.id) { "Duplicate registry ID" }
+            for ((category, ids) in categories) if (category.accepts(item)) ids.set(ordinal)
             val rawPath = item.id.substringAfter(':')
             val path = rawPath.replace('_', ' ')
             if (path != rawPath) names.getOrPut(rawPath) { Ids() }.add(ordinal)
@@ -74,16 +76,25 @@ internal class Postings(private val items: List<ItemHit>) {
 
     private fun gram(value: String, i: Int) = (value[i - 1].code shl 16) or value[i].code
 
-    fun lookup(query: String, synonyms: List<String>, literal: Boolean): List<Matches> {
+    fun exactName(query: String) = names.containsKey(query)
+
+    fun target(id: String): Matches? {
+        val ordinal = items.binarySearchBy(id) { it.id }
+        return if (ordinal < 0) null else Matches(MatchKind.ID, id, BitSet().apply { set(ordinal) })
+    }
+
+    fun lookup(query: String, synonyms: List<String>, literal: Boolean, intent: ItemIntent?): List<Matches> {
         if (query.isEmpty()) return listOf(Matches(MatchKind.BROWSE, "", BitSet().apply { set(0, items.size) }))
         val groups = mutableListOf<Matches>()
         fun exact(value: String, kind: MatchKind, lexical: Double = kind.lexical) {
             val ids = names[value] ?: return
             groups.add(Matches(kind, value, BitSet().also(ids::includeIn), lexical))
         }
-        val id = items.binarySearchBy(query) { it.id }
-        if (id >= 0) groups.add(Matches(MatchKind.ID, query, BitSet().apply { set(id) }))
+        target(query)?.let(groups::add)
         exact(query, MatchKind.NAME)
+        if (intent != null) {
+            groups.add(Matches(MatchKind.INTENT, intent.name.lowercase(), categories.getValue(intent).clone() as BitSet))
+        }
         val parts = tokens(query).distinct()
         val punctuation = query.any { !it.isLetterOrDigit() && it != ' ' }
         if (literal || punctuation) {

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "synonyms": {
+    "бриллиант": ["алмаз", "diamond"],
+    "брильянт": ["алмаз", "diamond"],
+    "очаг": ["костёр", "campfire"],
+    "станок": ["верстак", "crafting table"],
+    "кирка": ["pickaxe"],
+    "gem": ["diamond", "алмаз"],
+    "workbench": ["crafting table", "верстак"],
+    "spade": ["shovel", "лопата"],
+    "wings": ["elytra", "элитры"]
+  },
+  "categories": {
+    "food": ["food", "something to eat", "еда", "поесть"],
+    "light": ["light", "lighting", "light sources", "свет", "освещение"],
+    "flight": ["flight", "fly", "полёт", "полет", "летать"],
+    "repairs": ["repairs", "repair", "ремонт", "починка"],
+    "breathing": ["underwater breathing", "water breathing", "дышать под водой", "подводное дыхание"],
+    "performance": ["performance", "fps", "производительность", "фпс"]
+  },
+  "templates": {
+    "brightness": ["brightness", "set brightness", "яркость"],
+    "volume": ["volume", "set volume", "громкость"],
+    "storage": ["nearest storage", "nearest known storage", "nearest chest", "ближайшее хранилище", "ближайший сундук", "где лежит"],
+    "death": ["last death", "последняя смерть", "где я умер"],
+    "stacks": ["stacks", "split", "разделить", "стаки"],
+    "nether": ["to nether", "nether", "в незер", "в ад", "convert", "перевести"],
+    "overworld": ["to overworld", "overworld", "в обычный мир", "в верхний мир", "convert", "перевести"]
+  },
+  "aliases": {
+    "gem info": {"action": "gazlight:preview", "args": {"item": "minecraft:diamond"}},
+    "покажи алмаз": {"action": "gazlight:preview", "args": {"item": "minecraft:diamond"}},
+    "torch menu": {"action": "gazlight:actions", "args": {"item": "minecraft:torch"}},
+    "меню факела": {"action": "gazlight:actions", "args": {"item": "minecraft:torch"}}
+  }
+}

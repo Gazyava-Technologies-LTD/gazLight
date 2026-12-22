@@ -95,7 +95,23 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         fill(body.x, body.bottom, body.right, body.bottom + 1, LINE)
         val detail = nav.layer == Layer.PREVIEW
         val query = nav.page?.query
-        if (query != null && (query.issue != null || query.route == Route.HELP)) {
+        val proposal = nav.proposal
+        if (proposal != null) {
+            if (detail) {
+                centeredText(font, fit(proposal.description(), body.w - 24), body.centerX, body.centerY - 16, accent)
+                centeredText(font, fit(proposal.unavailable(), body.w - 24), body.centerX, body.centerY + 4, muted)
+            } else {
+                val count = nav.proposals.size
+                centeredText(font, label("proposal"), body.centerX, ui.proposal(count, 0).y - 16, accent)
+                for ((i, choice) in nav.proposals.withIndex()) {
+                    val row = ui.proposal(count, i)
+                    if (i == nav.selected || row.contains(x, y)) fill(row.x, row.y, row.right, row.bottom, 0x24ffffff)
+                    if (i == nav.selected) fill(row.x, row.y, row.x + 2, row.bottom, accent)
+                    centeredText(font, fit(choice.description(), row.w - 12), row.centerX, row.centerY - 4, text)
+                }
+                centeredText(font, fit(label("proposal.hint"), body.w - 24), body.centerX, ui.proposal(count, count).y + 6, muted)
+            }
+        } else if (query != null && (query.issue != null || query.route == Route.HELP)) {
             val lines = query.feedback()
             val start = body.centerY - lines.size * 8
             for ((i, line) in lines.withIndex()) {
@@ -111,7 +127,8 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
             text(font, brand, ui.controls.x + 4, ui.controls.centerY - 4, if (copied) accent else muted)
         }
         val hasItem = nav.item != null
-        button(ui.previewButton, if (detail) label("back") + "  Esc" else label("preview") + "  Enter", detail, hasItem)
+        val primary = if (nav.openActions) label("actions") else label("preview")
+        button(ui.previewButton, if (detail) label("back") + "  Esc" else primary + "  Enter", detail, hasItem || proposal != null)
         button(ui.actionButton, label("actions") + "  Ctrl K", enabled = hasItem)
         button(ui.starButton, if (nav.favorite) "★" else "☆", nav.favorite, hasItem)
         val opacity = ((1f - reveal.at(1f)) * 100).roundToInt()
@@ -136,7 +153,8 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         val count = if (nav.item == null) "0" else "${nav.selected + 1} / ${nav.hits.size}"
         val head = when {
             state.failed -> label("failed")
-            nav.page?.query?.route == Route.ACTIONS -> label("actionHint")
+            nav.openActions -> label("actionHint")
+            nav.page?.query?.alias != null -> label("aliasHint")
             nav.page?.query?.route == Route.ITEMS -> label("itemsHint")
             else -> label("results")
         }

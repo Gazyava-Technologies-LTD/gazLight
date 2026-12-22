@@ -1,6 +1,9 @@
 package dev.gazyava.gazlight
 
+import com.mojang.blaze3d.platform.InputConstants as Keys
+import dev.gazyava.gazlight.search.Proposal
 import dev.gazyava.gazlight.search.SearchIssue
+import dev.gazyava.gazlight.ui.Layer
 import dev.gazyava.gazlight.ui.SearchScreen
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.gui.components.EditBox
@@ -48,4 +51,45 @@ internal fun ClientGameTestContext.checkFilters() {
     checkIssue("stack:>64 stack:<=64", SearchIssue.CONFLICT)
     checkIssue("tag:\"minecraft:logs", SearchIssue.QUOTE)
     checkIssue("/give @s minecraft:diamond", SearchIssue.UNAVAILABLE)
+}
+
+internal fun ClientGameTestContext.checkDictionary() {
+    fun verify(check: (SearchScreen) -> Boolean) = runOnClient<Exception> {
+        val screen = it.gui.screen() as SearchScreen
+        check(check(screen)) { "Layer ${screen.layer}, id ${screen.selectedItem?.id}, proposal ${screen.selectedProposal?.key}" }
+    }
+    enterQuery("бриллиант")
+    verify { it.selectedItem?.id == "minecraft:diamond" }
+    enterQuery("полёт")
+    verify { it.selectedItem?.id == "minecraft:elytra" }
+    enterQuery("покажи алмаз")
+    verify { it.selectedItem?.id == "minecraft:diamond" && it.layer == Layer.LIST }
+    input.pressKey(Keys.KEY_RETURN)
+    verify { it.layer == Layer.PREVIEW }
+    input.pressKey(Keys.KEY_ESCAPE)
+    enterQuery("torch menu")
+    verify { it.selectedItem?.id == "minecraft:torch" && it.layer == Layer.LIST }
+    input.pressKey(Keys.KEY_RETURN)
+    verify { it.layer == Layer.ACTIONS }
+    input.pressKey(Keys.KEY_ESCAPE)
+
+    val before = computeOnClient<Double, Exception> { it.options.gamma().get() }
+    enterQuery("яркость 70%")
+    verify { it.selectedProposal == Proposal.Percent("brightness", 70) && it.selectedItem == null }
+    input.pressKey(Keys.KEY_RETURN)
+    verify { it.layer == Layer.PREVIEW && it.selectedItem == null }
+    input.pressKey(Keys.KEY_ESCAPE)
+    checkIssue("brightness 170%", SearchIssue.INVALID_CAPTURE)
+    runOnClient<Exception> { check(it.options.gamma().get() == before) }
+
+    enterQuery("перевести -80 256")
+    verify { it.selectedProposal?.key == "nether" }
+    input.pressKey(Keys.KEY_DOWN)
+    verify { it.selectedProposal?.key == "overworld" }
+    takeScreenshot("intents")
+    input.pressKey(Keys.KEY_RETURN)
+    verify { it.layer == Layer.PREVIEW && it.selectedProposal?.key == "overworld" }
+    input.pressKey(Keys.KEY_ESCAPE)
+    enterQuery("?")
+    takeScreenshot("help")
 }

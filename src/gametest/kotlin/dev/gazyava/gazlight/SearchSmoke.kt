@@ -81,6 +81,7 @@ class SearchSmoke : FabricClientGameTest {
             }
             takeScreenshot("iron")
             checkFilters()
+            checkDictionary()
             input.pressKey(InputConstants.KEY_W)
             onClient { check(!it.options.keyUp.isDown) }
             input.pressKey(InputConstants.KEY_ESCAPE)

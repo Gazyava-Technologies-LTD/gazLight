@@ -30,6 +30,7 @@ class SearchSmoke : FabricClientGameTest {
         input.typeChars("diamond")
         waitFor { (it.gui.screen() as SearchScreen).selectedItem?.id == "minecraft:diamond" }
         takeScreenshot("diamond")
+        checkLanguages("Diamond")
         input.pressKey(InputConstants.KEY_DOWN)
         onClient { check((it.gui.screen() as SearchScreen).selectedItem?.id != "minecraft:diamond") }
         input.typeChars("_impossible")
@@ -94,6 +95,7 @@ class SearchSmoke : FabricClientGameTest {
             waitFor { reload.isDone && it.gui.overlay() == null }
             reload.get()
             waitFor { (it.gui.screen() as SearchScreen).selectedItem?.title == "Алмаз" }
+            checkLanguages("Алмаз")
             // The test inventory triggers recipe and advancement toasts over the header.
             onClient { it.gui.toastManager().clear() }
             input.resizeWindow(1024, 640)

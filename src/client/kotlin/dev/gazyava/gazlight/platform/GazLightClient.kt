@@ -46,6 +46,7 @@ class GazLightClient : ClientModInitializer {
             KeyMapping("key.gazlight.search", InputConstants.KEY_G, KeyMapping.Category.MISC)
         )
         val catalog = ItemCatalog()
+        catalog.register()
         var pending: Screen? = null
         ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
             if (screen is TitleScreen || screen is ChatScreen || screen is ContainerScreen ||

@@ -1,6 +1,6 @@
 {
   "key.gazlight.search": "gazLight · Поиск предметов",
-  "gazlight.search": "Предмет или ID",
+  "gazlight.search": "Поиск по названию или ID",
   "gazlight.items": "Предметы",
   "gazlight.empty": "Ничего не найдено",
   "gazlight.loading": "Загрузка предметов…",
@@ -106,5 +106,8 @@
   "gazlight.kind.synonym": "Синоним",
   "gazlight.kind.intent": "Категория",
   "gazlight.kind.fuzzy": "Исправление опечатки",
-  "gazlight.kind.browse": "Обзор"
+  "gazlight.kind.browse": "Обзор",
+  "gazlight.details": "Сведения",
+  "gazlight.quantity": "%s шт.",
+  "gazlight.open": "Открыть"
 }

@@ -1,6 +1,6 @@
 {
   "key.gazlight.search": "gazLight · Search items",
-  "gazlight.search": "Item name or ID",
+  "gazlight.search": "Search items or IDs",
   "gazlight.items": "Items",
   "gazlight.empty": "No matching items",
   "gazlight.loading": "Loading items…",
@@ -106,5 +106,8 @@
   "gazlight.kind.synonym": "Synonym",
   "gazlight.kind.intent": "Category",
   "gazlight.kind.fuzzy": "Spelling correction",
-  "gazlight.kind.browse": "Browse"
+  "gazlight.kind.browse": "Browse",
+  "gazlight.details": "Details",
+  "gazlight.quantity": "%s pcs",
+  "gazlight.open": "Open"
 }

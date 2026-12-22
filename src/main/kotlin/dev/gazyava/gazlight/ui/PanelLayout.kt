@@ -1,56 +1,70 @@
 package dev.gazyava.gazlight.ui
 
+import kotlin.math.roundToInt
+
 data class Box(val x: Int, val y: Int, val w: Int, val h: Int) {
     val right get() = x + w
     val bottom get() = y + h
     val centerX get() = x + w / 2
     val centerY get() = y + h / 2
     fun contains(px: Int, py: Int) = px in x until right && py in y until bottom
+    fun inset(dx: Int, dy: Int = dx) = Box(x + dx, y + dy, w - 2 * dx, h - 2 * dy)
 }
 
-class PanelLayout(width: Int, height: Int) {
-    val expanded = width >= 500
-    val rowHeight = when {
-        height >= 450 -> 40
-        height >= 300 -> 30
-        else -> 26
-    }
-    private val header = if (height >= 450) 48 else 36
-    private val footer = 32
-    val rows = ((height - 24 - header - footer - 20) / rowHeight).coerceIn(1, 8)
-    private val w = minOf(if (expanded) 860 else 540, width - 24)
-    private val h = header + 20 + rows * rowHeight + footer
-    val panel = Box((width - w) / 2, maxOf(12, height * 42 / 100 - h / 2), w, h)
-    val back = Box(panel.x + 9, panel.y + (header - 22) / 2, 22, 22)
-    val settings = Box(panel.right - 31, back.y, 22, 22)
-    val category = Box(settings.x - 106, back.y, 100, 22)
-    val input = Box(back.right + 8, back.centerY - 5, category.x - back.right - 14, 12)
-    val body = Box(panel.x + 2, panel.y + header, w - 4, h - header - footer)
-    val list = body.copy(w = if (expanded) body.w * 41 / 100 else body.w)
+/** Dimensions are in Minecraft GUI units. Both views use the same seven-slot viewport when space permits. */
+class PanelLayout(width: Int, height: Int, val detail: Boolean = false) {
+    val expanded = detail && width >= 500
+    private val preferred = (width * if (expanded) 0.718f else 0.681f).roundToInt()
+    private val w = minOf(width - 24, (height * 1.4f).roundToInt().coerceAtLeast(390), preferred.coerceIn(406, 1080))
+    val unit = (w / if (expanded) 569f else 540f).coerceAtLeast(0.82f)
+    fun size(value: Float) = (value * unit).roundToInt().coerceAtLeast(1)
+    private fun s(value: Int) = size(value.toFloat())
+    val rowHeight = s(30)
+    private val top = s(if (expanded) 44 else 40)
+    private val footer = s(if (expanded) 37 else 34)
+    private val section = s(29)
+    private val bottom = s(if (expanded) 23 else 12)
+    val rows = ((height - 24 - top - footer - section - bottom) / rowHeight).coerceIn(1, 7)
+    private val h = top + section + rows * rowHeight + bottom + footer
+    val panel = Box((width - w) / 2, ((height * 0.475f).roundToInt() - h / 2).coerceAtLeast(12), w, h)
+    val header = Box(panel.x, panel.y, w, top)
+    val body = Box(panel.x, header.bottom, w, h - top - footer)
+    val list = body.copy(w = if (expanded) (body.w * 0.412f).roundToInt() else body.w)
     val preview = if (expanded) Box(list.right, body.y, body.right - list.right, body.h) else body
-    val controls = Box(panel.x + 9, body.bottom + 5, w - 18, 22)
+    val controls = Box(panel.x, body.bottom, w, footer)
+    val back = Box(header.x + s(12), header.centerY - s(12), s(24), s(24))
+    val category = if (detail) Box(header.right - s(133), header.centerY - s(13), s(122), s(26))
+        else Box(list.x + s(10), list.y + s(2), minOf(list.w / 2, s(145)), section - s(3))
+    val input = Box(back.right + s(5), header.y + s(5),
+        (if (detail) category.x - s(10) else header.right - s(15)) - back.right - s(5), header.h - s(10))
+    val actionButton = Box(controls.right - s(122), controls.y, s(115), footer)
+    val previewButton = Box(actionButton.x - s(90), controls.y, s(86), footer)
+    val settings = Box(controls.x + s(8), controls.y, minOf(s(100), previewButton.x - controls.x - s(12)), footer)
 
-    val starButton = Box(controls.right - 24, controls.y, 24, 22)
-    val actionButton = Box(starButton.x - 104, controls.y, 100, 22)
-    val previewButton = Box(actionButton.x - 112, controls.y, 108, 22)
-
-    fun row(slot: Int) = Box(list.x + 6, list.y + 19 + slot * rowHeight, list.w - 12, rowHeight - 1)
-
-    fun proposal(count: Int, index: Int) = Box(body.x + 12, body.centerY - count * 11 + 22 * index, body.w - 24, 21)
+    fun row(slot: Int): Box {
+        val margin = s(if (expanded) 11 else 9)
+        return Box(list.x + margin, list.y + section + slot * rowHeight, list.w - margin - s(8), rowHeight - 1)
+    }
 
     fun rowAt(x: Int, y: Int): Int? {
-        val slot = (y - list.y - 19) / rowHeight
+        val slot = (y - list.y - section) / rowHeight
         return slot.takeIf { it in 0 until rows && row(it).contains(x, y) }
     }
 
+    fun proposal(count: Int, index: Int): Box {
+        val height = minOf(rowHeight, (body.h - s(44)) / count)
+        return Box(body.x + s(12), body.centerY - count * height / 2 + height * index, body.w - s(24), height)
+    }
+
+    private val optionHeight = minOf(s(29), (h - s(48)) / 6)
     fun menu(count: Int): Box {
-        val width = minOf(272, body.w - 12)
-        val height = 28 + count * 23
+        val width = minOf(s(292), body.w - s(16))
+        val height = s(42) + count * optionHeight
         return Box(panel.centerX - width / 2, panel.centerY - height / 2, width, height)
     }
 
     fun option(count: Int, index: Int): Box {
         val menu = menu(count)
-        return Box(menu.x + 6, menu.y + 22 + index * 23, menu.w - 12, 22)
+        return Box(menu.x + s(7), menu.y + s(34) + index * optionHeight, menu.w - s(14), optionHeight)
     }
 }

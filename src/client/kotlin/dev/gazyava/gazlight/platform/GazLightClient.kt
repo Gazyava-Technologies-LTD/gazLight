@@ -2,6 +2,7 @@ package dev.gazyava.gazlight.platform
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.gazyava.gazlight.persistence.DisplaySettings
+import dev.gazyava.gazlight.ui.PanelFonts
 import dev.gazyava.gazlight.ui.Preferences
 import dev.gazyava.gazlight.ui.SearchScreen
 import net.fabricmc.api.ClientModInitializer
@@ -23,6 +24,7 @@ import net.minecraft.client.gui.screens.TitleScreen
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.client.gui.screens.options.OptionsScreen
 import org.slf4j.LoggerFactory
+import java.util.concurrent.CompletableFuture
 
 class GazLightClient : ClientModInitializer {
     private val settings = DisplaySettings(FabricLoader.getInstance().configDir.resolve("gazlight.json"))
@@ -35,6 +37,9 @@ class GazLightClient : ClientModInitializer {
     }
 
     override fun onInitializeClient() {
+        CompletableFuture.runAsync(PanelFonts::prepare).whenComplete { _, failure ->
+            if (failure != null) log.warn("Cannot prepare system typefaces ({})", failure.javaClass.simpleName)
+        }
         val search = ClientSearch(Minecraft.getInstance())
         ClientLifecycleEvents.CLIENT_STOPPING.register {
             search.close()

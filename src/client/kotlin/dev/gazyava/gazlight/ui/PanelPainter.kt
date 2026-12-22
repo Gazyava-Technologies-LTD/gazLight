@@ -2,10 +2,7 @@ package dev.gazyava.gazlight.ui
 
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemSnapshot
-import dev.gazyava.gazlight.search.Query
-import dev.gazyava.gazlight.search.RankTrace
 import dev.gazyava.gazlight.search.Route
-import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
@@ -13,286 +10,269 @@ import kotlin.math.roundToInt
 
 internal data class Preview(val hit: ItemHit, val stack: ItemStack?, val count: Int?)
 
-private val ink = 0xff0e0b14.toInt()
-private val text = 0xfffff5ed.toInt()
-private val muted = 0xffd4c6cf.toInt()
-private const val LINE = 0x32ffffff
-
-internal class PanelPainter(private val font: Font, private val preferences: Preferences) {
+internal class PanelPainter(private val preferences: Preferences) {
+    val canvas = GlassCanvas()
     private val theme get() = preferences.theme
     private val accent get() = theme.accent
+    private lateinit var ui: PanelLayout
+    private lateinit var g: GuiGraphicsExtractor
     private var mouseX = 0
     private var mouseY = 0
-    private val selection = Motion()
-    private val scrollbar = Motion()
-    private val hover = mutableMapOf<Box, Motion>()
     private var frameMs = 0L
-    private var lastView: Pair<Category, Layer>? = null
-    private var reveal = Motion(0f)
+    private var selection = Motion()
+    private var scrollbar = Motion()
+    private var lastLayout: PanelLayout? = null
     private var lastId: String? = null
     private var iconMotion = Motion(0f)
-
+    private var lastScroll = 0
+    private var scrollUntil = 0L
+    private val u get() = ui.unit
+    private fun s(size: Float) = ui.size(size)
+    private fun Box.over() = contains(mouseX, mouseY)
     private fun Motion.at(target: Float) = sample(target, frameMs, preferences.duration)
 
-    private fun fit(value: String, width: Int): String =
-        if (font.width(value) <= width) value
-        else font.plainSubstrByWidth(value, width - font.width("…")) + "…"
-
-    private fun GuiGraphicsExtractor.bevel(box: Box) = with(box) {
-        fill(x, y, right, y + 1, 0x4affffff)
-        fill(x, y + 1, x + 1, bottom, 0x30ffffff)
-        fill(x + 1, bottom - 2, right, bottom, 0x70000000)
-        fill(right - 2, y + 1, right, bottom - 2, 0x5c000000)
-    }
-
-    private fun GuiGraphicsExtractor.slot(box: Box, color: Int = theme.slot) {
-        with(box) {
-            fill(x, y, right, bottom, ink)
-            fill(x + 1, y + 1, right - 1, bottom - 1, color)
-            bevel(Box(x + 1, y + 1, w - 2, h - 2))
-        }
-    }
-
-    private fun GuiGraphicsExtractor.button(box: Box, value: String, active: Boolean = false, enabled: Boolean = true) {
-        slot(box)
-        val over = enabled && box.contains(mouseX, mouseY)
-        val strength = hover.getOrPut(box) { Motion(0f) }.at(if (over) 1f else 0f)
-        if (strength > 0) outline(box.x, box.y, box.w, box.h, (accent and 0xffffff) or ((strength * 255).toInt() shl 24))
-        val color = when {
-            !enabled -> 0xffb5aeb7.toInt()
-            active || over -> accent
-            else -> text
-        }
-        centeredText(font, fit(value, box.w - 8), box.centerX, box.centerY - 4, color)
-    }
-
-    private fun GuiGraphicsExtractor.panel(box: Box) {
-        with(box) {
-            fill(x + 3, y + 5, right + 3, bottom + 5, 0x60000000)
-            fillGradient(x, y, right, bottom, theme.top, theme.bottom)
-            bevel(box)
-        }
-    }
-
     fun draw(
-        g: GuiGraphicsExtractor, ui: PanelLayout, nav: SearchNavigation, snapshot: ItemSnapshot,
-        preview: Preview?, stack: (ItemHit) -> ItemStack?, x: Int, y: Int, copied: Boolean
-    ) = with(g) {
-        mouseX = x
-        mouseY = y
+        graphics: GuiGraphicsExtractor, layout: PanelLayout, nav: SearchNavigation, snapshot: ItemSnapshot,
+        preview: Preview?, stack: (ItemHit) -> ItemStack?, count: (ItemStack) -> Int?, x: Int, y: Int,
+        copied: Boolean, guiScale: Int
+    ) {
+        ui = layout
+        g = graphics
+        mouseX = if (nav.modal) -1 else x
+        mouseY = if (nav.modal) -1 else y
         frameMs = System.nanoTime() / 1_000_000L
-        val view = nav.category to nav.layer
-        if (lastView != view) {
-            lastView = view
-            reveal = Motion(0f)
+        if (lastLayout !== layout) {
+            lastLayout = layout
+            selection = Motion()
+            scrollbar = Motion()
         }
-        if (hover.size > 12) hover.clear()
-        panel(ui.panel)
-        button(ui.back, "←")
-        button(ui.category, nav.category.label() + "  ▾")
-        button(ui.settings, "⚙")
-        val body = ui.body
-        fill(body.x, body.y, body.right, body.y + 1, LINE)
-        fill(body.x, body.bottom, body.right, body.bottom + 1, LINE)
-        val detail = nav.layer == Layer.PREVIEW
+        canvas.begin(g, ui, guiScale)
+        canvas.panel(ui.panel, theme)
         val query = nav.page?.query
-        val proposal = nav.proposal
-        if (proposal != null) {
-            if (detail) {
-                centeredText(font, fit(proposal.description(), body.w - 24), body.centerX, body.centerY - 16, accent)
-                centeredText(font, fit(proposal.unavailable(), body.w - 24), body.centerX, body.centerY + 4, muted)
-            } else {
-                val count = nav.proposals.size
-                centeredText(font, label("proposal"), body.centerX, ui.proposal(count, 0).y - 16, accent)
-                for ((i, choice) in nav.proposals.withIndex()) {
-                    val row = ui.proposal(count, i)
-                    if (i == nav.selected || row.contains(x, y)) fill(row.x, row.y, row.right, row.bottom, 0x24ffffff)
-                    if (i == nav.selected) fill(row.x, row.y, row.x + 2, row.bottom, accent)
-                    centeredText(font, fit(choice.description(), row.w - 12), row.centerX, row.centerY - 4, text)
+        header(nav)
+        when {
+            nav.proposal != null -> proposals(nav)
+            query != null && (query.issue != null || query.route == Route.HELP) -> message(query.feedback())
+            else -> {
+                if (!ui.detail || ui.expanded) list(nav, snapshot, stack, count)
+                if (ui.expanded) {
+                    canvas.hairline(ui.list.right, ui.body.y, ui.body.h, vertical = true)
                 }
-                centeredText(font, fit(label("proposal.hint"), body.w - 24), body.centerX, ui.proposal(count, count).y + 6, muted)
-            }
-        } else if (query != null && (query.issue != null || query.route == Route.HELP)) {
-            val lines = query.feedback()
-            val start = body.centerY - lines.size * 8
-            for ((i, line) in lines.withIndex()) {
-                centeredText(font, fit(line, body.w - 24), body.centerX, start + i * 16, if (i == 0) accent else text)
-            }
-        } else {
-            if (!detail || ui.expanded) drawList(g, ui, nav, snapshot, stack)
-            if (ui.expanded) fill(ui.list.right, body.y, ui.list.right + 1, body.bottom, LINE)
-            if (ui.expanded || detail) {
-                val trace = nav.trace
-                if (trace != null && (preferences.developer || query?.route == Route.DIAGNOSTICS)) {
-                    drawTrace(g, ui.preview, trace)
-                } else drawPreview(g, ui.preview, preview, query)
+                if (ui.detail) {
+                    val trace = nav.trace
+                    when {
+                        preview == null -> message(listOf(label("loading")), ui.preview)
+                        trace != null && (preferences.developer || query?.route == Route.DIAGNOSTICS) ->
+                            canvas.trace(ui, preview.hit.title, trace)
+                        else -> {
+                            if (lastId != preview.hit.id) {
+                                lastId = preview.hit.id
+                                iconMotion = Motion(0f)
+                            }
+                            canvas.details(g, ui, preview, query, iconMotion.at(1f))
+                        }
+                    }
+                }
             }
         }
-        val brand = if (copied) label("copied") else "gazLight"
-        if (ui.previewButton.x - ui.controls.x >= font.width(brand) + 10) {
-            text(font, brand, ui.controls.x + 4, ui.controls.centerY - 4, if (copied) accent else muted)
-        }
-        val hasItem = nav.item != null
-        val primary = if (nav.openActions) label("actions") else label("preview")
-        button(ui.previewButton, if (detail) label("back") + "  Esc" else primary + "  Enter", detail, hasItem || proposal != null)
-        button(ui.actionButton, label("actions") + "  Ctrl K", enabled = hasItem)
-        button(ui.starButton, if (nav.favorite) "★" else "☆", nav.favorite, hasItem)
-        val opacity = ((1f - reveal.at(1f)) * 100).roundToInt()
-        if (opacity > 0) fill(body.x, body.y, body.right, body.bottom, (opacity shl 24) or 0x100d17)
-        if (!nav.modal) {
-            val hint = when {
-                ui.settings.contains(x, y) -> label("settings") + "  Ctrl+,"
-                ui.category.contains(x, y) -> label("categories") + "  F6"
-                ui.back.contains(x, y) -> label("back") + "  Esc"
-                ui.starButton.contains(x, y) -> label(if (nav.favorite) "unstar" else "star") + "  Ctrl+P"
-                else -> null
-            }
-            if (hint != null) setTooltipForNextFrame(Component.literal(hint), x, y)
-        }
+        footer(nav, copied)
     }
 
-    private fun drawList(
-        g: GuiGraphicsExtractor, ui: PanelLayout, nav: SearchNavigation, state: ItemSnapshot,
-        stack: (ItemHit) -> ItemStack?
-    ) = with(g) {
+    private fun header(nav: SearchNavigation) {
+        val box = ui.header
+        val back = ui.back
+        val detail = ui.detail || nav.category != Category.ALL
+        if (detail || back.over()) {
+            canvas.pill(back.inset(s(2f)), 4 * u, if (back.over()) 0x3cffffff else 0x26ffffff)
+            canvas.mark(Mark.BACK, back.centerX.toFloat(), back.centerY.toFloat(), 12 * u, white)
+        } else canvas.mark(Mark.SEARCH, back.centerX.toFloat(), back.centerY.toFloat(), 13.5f * u, dim)
+        if (ui.detail) {
+            val button = ui.category
+            canvas.pill(button, 5 * u, if (button.over()) 0x28ffffff else 0x30000000, 0x55ffffff)
+            canvas.text(nav.category.label(), button.x + 10 * u, button.centerY.toFloat(),
+                10 * u, white, button.w - 32 * u)
+            canvas.mark(Mark.DOWN, button.right - 13 * u, button.centerY.toFloat(), 9 * u, white)
+        }
+        canvas.hairline(box.x, box.bottom, box.w)
+    }
+
+    private fun list(nav: SearchNavigation, state: ItemSnapshot, stack: (ItemHit) -> ItemStack?, count: (ItemStack) -> Int?) {
         val list = ui.list
-        val count = if (nav.item == null) "0" else "${nav.selected + 1} / ${nav.hits.size}"
         val head = when {
             state.failed -> label("failed")
             nav.page?.query?.route == Route.DIAGNOSTICS -> label("score.title")
             nav.openActions -> label("actionHint")
             nav.page?.query?.alias != null -> label("aliasHint")
-            nav.page?.query?.route == Route.ITEMS -> label("itemsHint")
-            else -> label("results")
+            nav.page?.query?.route == Route.ITEMS && nav.page?.query?.text.isNullOrEmpty() -> label("itemsHint")
+            nav.category != Category.ALL -> nav.category.label()
+            else -> label("items")
         }
-        text(font, fit(head, list.w - font.width(count) - 30), list.x + 12, list.y + 6, muted)
-        text(font, count, list.right - 12 - font.width(count), list.y + 6, muted)
+        val headY = list.y + 15.5f * u
+        val hovering = !ui.detail && ui.category.over()
+        val titleWidth = canvas.text(head, list.x + 17 * u, headY, 10.2f * u, if (hovering) white else secondary,
+            list.w - 39 * u, bold = true)
+        if (hovering) canvas.mark(Mark.DOWN, list.x + 24 * u + titleWidth, headY, 9 * u, white)
         if (nav.item == null) {
             val status = when {
                 state.failed -> "failed"
                 state.index == null || state.rebuilding || nav.pending -> "loading"
                 else -> "empty"
             }
-            centeredText(font, fit(label(status), list.w - 12), list.centerX, list.centerY, muted)
-        }
-        if (nav.item != null) {
-            val chosen = ui.row(nav.selected - nav.first)
-            val pos = selection.at(chosen.y.toFloat()).roundToInt()
-                .coerceIn(ui.row(0).y, ui.row(ui.rows - 1).y)
-            fill(chosen.x, pos, chosen.right, pos + chosen.h, 0x24ffffff)
-            fill(chosen.x, pos, chosen.x + 2, pos + chosen.h, accent)
-        }
-        for (i in 0 until ui.rows) {
-            val hit = nav.visible(i) ?: break
-            val row = ui.row(i)
-            val chosen = nav.first + i == nav.selected
-            if (!chosen && row.contains(mouseX, mouseY)) {
-                fill(row.x, row.y, row.right, row.bottom, 0x12ffffff)
-            }
-            val icon = Box(row.x + 6, row.centerY - 11, 22, 22)
-            slot(icon)
-            val item = stack(hit)
-            if (item != null) item(item, icon.x + 3, icon.y + 3)
-            else centeredText(font, (i + 1).toString(), icon.centerX, icon.centerY - 4, accent)
-            val left = icon.right + 6
-            val space = row.right - left - 6
-            val twoLines = row.h >= 36
-            text(font, fit(hit.title, space), left, row.centerY - if (twoLines) 10 else 4, text)
-            if (twoLines) text(font, fit(hit.id, space), left, row.centerY + 3, muted)
-            else if (!ui.expanded && font.width(hit.title) + font.width(hit.id) + 12 <= space) {
-                text(font, hit.id, row.right - 6 - font.width(hit.id), row.centerY - 4, muted)
-            }
-        }
-        if (nav.hits.size > ui.rows) {
-            val track = list.h - 22
-            val size = maxOf(8, track * ui.rows / nav.hits.size)
-            val offset = scrollbar.at(nav.first.toFloat() / (nav.hits.size - ui.rows))
-            val start = list.y + 19 + ((track - size) * offset).roundToInt()
-            fill(list.right - 4, start, list.right - 2, start + size, 0x88ffffff.toInt())
-        }
-    }
-
-    private fun drawTrace(g: GuiGraphicsExtractor, box: Box, trace: RankTrace) = with(g) {
-        val line = minOf(25, (box.h - 8) / 8)
-        val start = box.centerY - line * 4
-        val name = label("kind." + trace.kind.name.lowercase())
-        val matched = if (trace.matched.isEmpty()) name else name + "   →   " + trace.matched
-        centeredText(font, fit(label("score.title"), box.w - 24), box.centerX, start + line / 2 - 4, accent)
-        centeredText(font, fit(matched, box.w - 24), box.centerX, start + line + line / 2 - 4, text)
-        val values = listOf(trace.lexical, trace.context, trace.availability, trace.frequency, trace.recency, trace.score)
-        for ((i, value) in values.withIndex()) {
-            val y = start + (i + 2) * line
-            fill(box.x + 14, y, box.right - 14, y + 1, LINE)
-            val key = if (i == 5) "score.total" else weightLabels[i]
-            val percent = (value * 1000).roundToInt()
-            val shown = "${percent / 10}.${percent % 10}%"
-            text(font, label(key), box.x + 14, y + line / 2 - 4, muted)
-            text(font, shown, box.right - 14 - font.width(shown), y + line / 2 - 4, if (i == 5) accent else text)
-        }
-    }
-
-    private fun drawPreview(g: GuiGraphicsExtractor, box: Box, preview: Preview?, query: Query?): Unit = with(g) {
-        if (preview == null) {
-            centeredText(font, label("select"), box.centerX, box.centerY - 4, muted)
+            message(listOf(label(status)), list)
             return
         }
-        val (hit, stack, count) = preview
-        if (lastId != hit.id) {
-            lastId = hit.id
-            iconMotion = Motion(0f)
+        if (nav.first != lastScroll) {
+            lastScroll = nav.first
+            scrollUntil = frameMs + 800
         }
-        val facts = buildList {
-            add("ID" to hit.id)
-            addAll(hit.filterLines(query))
-            add(label("type") to label(if (hit.block) "block" else "item"))
-            if (stack != null) {
-                add(label("stack") to stack.maxStackSize.toString())
-                if (stack.isDamageableItem) add(label("durability") to stack.maxDamage.toString())
-                if (count != null) add(label("inventory") to count.toString())
-            } else add(label("namespace") to hit.id.substringBefore(':'))
-        }.distinctBy { it.first }.take(5)
-        val line = minOf(25, box.h / 9)
-        val hero = box.h - facts.size * line - 14
-        val scale = ((hero - 32) / 16).coerceIn(1, 5)
-        val center = box.y + hero / 2 - 3
-        if (stack != null) {
-            val frame = Box(box.centerX - scale * 8 - 5, center - scale * 8 - 5, scale * 16 + 10, scale * 16 + 10)
-            slot(frame)
-            pose().pushMatrix()
-            val zoom = scale * (0.85f + 0.15f * iconMotion.at(1f))
-            pose().translate(frame.centerX - 8 * zoom, frame.centerY - 8 * zoom)
-            pose().scale(zoom)
-            item(stack, 0, 0)
-            pose().popMatrix()
+        val target = ui.row(nav.selected - nav.first)
+        val animated = selection.at(target.y.toFloat()).roundToInt().coerceIn(ui.row(0).y, ui.row(ui.rows - 1).y)
+        val band = target.copy(y = animated)
+        canvas.pill(band, if (theme == Theme.NATIVE) 0f else 6 * u, theme.slot, 0x1fffffff)
+        for (slot in 0 until ui.rows) {
+            val hit = nav.visible(slot) ?: break
+            val row = ui.row(slot)
+            val chosen = nav.first + slot == nav.selected
+            if (!chosen && row.over()) canvas.pill(row, 6 * u, 0x0fffffff)
+            val icon = stack(hit)
+            if (icon != null) {
+                val size = 22f * u
+                g.drawStack(icon, row.x + 19.5f * u, row.centerY.toFloat(), size)
+            } else {
+                canvas.text((slot + 1).toString(), row.x + 19.5f * u, row.centerY.toFloat(), 10f * u, dim, 16 * u, Align.CENTER)
+            }
+            val left = row.x + 44 * u
+            var right = row.right - 10 * u
+            if (!ui.expanded && icon != null) {
+                val amount = icon.let(count)
+                if (amount != null && amount > 0) {
+                    val shown = canvas.text(amount.quantity(), right, row.centerY.toFloat(),
+                        10.3f * u, secondary, 80 * u, Align.RIGHT)
+                    right -= shown + 10 * u
+                }
+            }
+            if (hit.id in preferences.favorites) {
+                canvas.mark(Mark.STAR, right - 6 * u, row.centerY.toFloat(), 11 * u, 0xffffce7e.toInt())
+                right -= 17 * u
+            }
+            val labelWidth = canvas.text(hit.title, left, row.centerY.toFloat(), 11 * u, white, right - left, bold = true)
+            val idX = left + labelWidth + 11 * u
+            if (!ui.expanded && right - idX > 56 * u) {
+                canvas.text(hit.id, idX, row.centerY.toFloat(), 10.2f * u, secondary, right - idX)
+            }
+            if (row.over() && canvas.width(hit.title, 11 * u, true) > right - left) {
+                g.setTooltipForNextFrame(Component.literal(hit.title), mouseX, mouseY)
+            }
         }
-        val nameY = if (stack == null) center - 10 else center + 8 * scale + 10
-        centeredText(font, fit(hit.title, box.w - 24), box.centerX, nameY, accent)
-        if (stack == null) centeredText(font, fit(label("world"), box.w - 24), box.centerX, center + 6, muted)
-        for ((i, fact) in facts.withIndex()) {
-            val (key, value) = fact
-            val y = box.bottom - 6 - (facts.size - i) * line
-            val left = box.x + 14
-            fill(left, y, box.right - 14, y + 1, LINE)
-            text(font, key, left, y + line / 2 - 4, muted)
-            val shown = fit(value, box.w - 38 - font.width(key))
-            text(font, shown, box.right - 14 - font.width(shown), y + line / 2 - 4, text)
+        if (nav.hits.size > ui.rows && (frameMs < scrollUntil || list.over() && mouseX > list.right - s(10f))) {
+            val track = ui.rows * ui.rowHeight
+            val thumb = maxOf(s(16f), track * ui.rows / nav.hits.size)
+            val offset = scrollbar.at(nav.first.toFloat() / (nav.hits.size - ui.rows))
+            val y = ui.row(0).y + ((track - thumb) * offset).roundToInt()
+            canvas.pill(Box(list.right - s(5f), y, s(2f), thumb), u, 0x78ffffff)
         }
     }
 
-    fun menu(g: GuiGraphicsExtractor, ui: PanelLayout, nav: SearchNavigation, labels: List<String>, x: Int, y: Int) = with(g) {
-        nextStratum()
-        fill(ui.panel.x, ui.panel.y, ui.panel.right, ui.panel.bottom, 0xb00b0811.toInt())
+    private fun message(lines: List<String>, area: Box = ui.body) {
+        val line = minOf(19 * u, (area.h - 6f) / lines.size)
+        val start = area.centerY - (lines.size - 1) * line / 2f
+        for ((i, value) in lines.withIndex()) {
+            canvas.text(value, area.centerX.toFloat(), start + line * i, if (i == 0) 11.2f * u else 10f * u,
+                if (i == 0) white else secondary, area.w - 20 * u, Align.CENTER, i == 0)
+        }
+    }
+
+    private fun proposals(nav: SearchNavigation) {
+        val proposal = nav.proposal ?: return
+        if (ui.detail) {
+            message(listOf(proposal.description(), proposal.unavailable()))
+            return
+        }
+        val count = nav.proposals.size
+        val x = ui.body.centerX.toFloat()
+        canvas.text(label("proposal"), x, ui.proposal(count, 0).y - 13 * u, 11 * u, white,
+            ui.body.w - 20 * u, Align.CENTER, true)
+        for ((i, choice) in nav.proposals.withIndex()) {
+            val row = ui.proposal(count, i)
+            if (i == nav.selected || row.over()) canvas.pill(row, 6 * u, if (i == nav.selected) theme.slot else 0x14ffffff)
+            canvas.text(choice.description(), x, row.centerY.toFloat(), 10.5f * u, white, row.w - 12 * u, Align.CENTER)
+        }
+        canvas.text(label("proposal.hint"), x, ui.proposal(count, count - 1).bottom + 13 * u, 10 * u,
+            secondary, ui.body.w - 20 * u, Align.CENTER)
+    }
+
+    private fun footer(nav: SearchNavigation, copied: Boolean) {
+        val box = ui.controls
+        val center = box.centerY.toFloat()
+        canvas.hairline(box.x, box.y, box.w)
+        val brand = ui.settings
+        val logo = if (ui.detail) Mark.SEARCH else Mark.LOGO
+        canvas.mark(logo, brand.x + 16 * u, center, if (ui.detail) 14 * u else 17 * u, aqua)
+        val word = when {
+            copied -> label("copied")
+            brand.over() -> label("settings")
+            else -> "gazLight"
+        }
+        canvas.text(word, brand.x + 33 * u, center, 10.4f * u, if (copied || brand.over()) accent else white,
+            brand.w - 34 * u, bold = true)
+
+        val primary = ui.previewButton
+        val actions = ui.actionButton
+        val canOpen = nav.item != null || nav.proposal != null || ui.detail
+        val canAct = nav.item != null
+        val separator = (primary.right + actions.x) / 2
+        g.fill(separator, box.centerY - s(6f), separator + 1, box.centerY + s(6f), rule)
+        fun key(right: Int, width: Float, name: String, enabled: Boolean, over: Boolean): Int {
+            val cap = Box(right - s(width), box.centerY - s(8.5f), s(width), s(17f))
+            val tone = if (enabled) white else dim
+            canvas.pill(cap, 3.2f * u, if (over && enabled) 0x45ffffff else 0x22ffffff, 0x10ffffff)
+            if (name.isEmpty()) canvas.mark(Mark.RETURN, cap.centerX.toFloat(), center, 10.4f * u, tone)
+            else canvas.text(name, cap.centerX.toFloat(), center, 9.2f * u, tone, cap.w - 2 * u, Align.CENTER)
+            return cap.x
+        }
+        val leftKey = if (ui.detail) key(separator - s(13f), 23f, "Esc", true, primary.over())
+            else key(separator - s(13f), 20f, "", canOpen, primary.over())
+        val open = when {
+            ui.detail -> label("back")
+            nav.openActions -> label("actions")
+            else -> label("open")
+        }
+        canvas.text(open, leftKey - 8 * u, center, 10.1f * u,
+            if (!canOpen) dim else if (primary.over()) accent else white, leftKey - primary.x - 8 * u, Align.RIGHT, true)
+        val k = key(actions.right - s(5f), 17f, "K", canAct, actions.over())
+        val ctrl = key(k - s(3f), 25f, "Ctrl", canAct, actions.over())
+        canvas.text(label("actions"), ctrl - 8 * u, center, 10.1f * u,
+            if (!canAct) dim else if (actions.over()) accent else white, ctrl - actions.x - 9 * u, Align.RIGHT, true)
+    }
+
+    fun menu(nav: SearchNavigation, labels: List<String>, x: Int, y: Int) {
+        g.nextStratum()
         val box = ui.menu(labels.size)
-        panel(box)
-        text(font, label(nav.layer.name.lowercase()), box.x + 12, box.y + 7, accent)
-        text(font, "Esc", box.right - 26, box.y + 7, muted)
+        canvas.pill(ui.panel, 11 * u, 0x9b0e0b13.toInt())
+        canvas.panel(box, theme, modal = true)
+        canvas.text(label(nav.layer.name.lowercase()), box.x + 14 * u, box.y + 17 * u,
+            11.6f * u, white, box.w - 62 * u, bold = true)
+        canvas.text("Esc", box.right - 14 * u, box.y + 17 * u, 9f * u, secondary, 30 * u, Align.RIGHT)
         for ((i, value) in labels.withIndex()) {
-            val option = ui.option(labels.size, i)
-            if (nav.option == i || option.contains(x, y)) {
-                fill(option.x, option.y, option.right, option.bottom, 0x24ffffff)
-                if (nav.option == i) fill(option.x, option.y, option.x + 2, option.bottom, accent)
+            val row = ui.option(labels.size, i)
+            val chosen = i == nav.option
+            if (chosen || row.contains(x, y)) canvas.pill(row, 5 * u, if (chosen) theme.slot else 0x14ffffff)
+            val parts = value.split("   ", limit = 2)
+            val weight = nav.layer == Layer.WEIGHTS && i < 5
+            val right = row.right - 10 * u
+            val center = row.centerY.toFloat()
+            val trailing = when {
+                weight -> {
+                    canvas.mark(Mark.LEFT, row.centerX - 10 * u, center, 8 * u, secondary)
+                    canvas.mark(Mark.RIGHT, right - 4 * u, center, 8 * u, secondary)
+                    canvas.text(parts.last(), right - 22 * u, center, 10.5f * u, white, 40 * u, Align.RIGHT)
+                    row.w / 2 + 16 * u
+                }
+                parts.size > 1 -> canvas.text(parts[1], right, center, 10.5f * u, if (chosen) accent else secondary,
+                    row.w * 0.4f, Align.RIGHT) + 10 * u
+                else -> 0f
             }
-            text(font, fit(value, option.w - 16), option.x + 8, option.centerY - 4, text)
+            canvas.text(parts.first(), row.x + 10 * u, center, 10.5f * u, white, row.w - 20 * u - trailing, bold = chosen)
         }
     }
 }

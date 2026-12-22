@@ -91,6 +91,9 @@ class SearchSmoke : FabricClientGameTest {
             input.pressKey(InputConstants.KEY_W)
             onClient { check(!it.options.keyUp.isDown) }
             input.pressKey(InputConstants.KEY_ESCAPE)
+            world.server.prepareDuskScene()
+            waitTicks(24)
+            world.connection.waitForChunksRender()
             input.holdAlt()
             input.holdKey(InputConstants.KEY_SPACE)
             waitTick()
@@ -107,7 +110,26 @@ class SearchSmoke : FabricClientGameTest {
             waitFor { (it.gui.screen() as SearchScreen).selectedItem?.title == "Алмаз" }
             checkLanguages("Алмаз")
             // The test inventory triggers recipe and advancement toasts over the header.
-            onClient { it.gui.toastManager().clear() }
+            val hideHud = onClient {
+                it.gui.toastManager().clear()
+                !it.gui.hud.isHidden
+            }
+            if (hideHud) onClient { it.gui.hud.toggle() }
+            input.resizeWindow(1586, 992)
+            onClient {
+                it.options.guiScale().set(2)
+                it.resizeGui()
+            }
+            input.setCursorPos(4.0, 4.0)
+            waitTicks(10)
+            takeScreenshot("glass-list")
+            input.pressKey(InputConstants.KEY_RETURN)
+            waitTicks(6)
+            takeScreenshot("glass-detail")
+            input.pressKey(InputConstants.KEY_ESCAPE)
+            onClient { check((it.gui.screen() as SearchScreen).selectedItem?.id == "minecraft:diamond") }
+            checkGlassInput()
+            if (hideHud) onClient { it.gui.hud.toggle() }
             input.resizeWindow(1024, 640)
             onClient {
                 it.options.guiScale().set(2)

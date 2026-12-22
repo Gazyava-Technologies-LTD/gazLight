@@ -44,6 +44,7 @@ class SearchNavigation(
     val proposal get() = proposals.getOrNull(selected)
     val openActions get() = page?.query?.route == Route.ACTIONS || page?.query?.alias?.action == AliasAction.ACTIONS
     val modal get() = layer != Layer.LIST && layer != Layer.PREVIEW
+    val detail get() = layer == Layer.PREVIEW || modal && parent == Layer.PREVIEW
     val favorite get() = item?.id in favorites
     private var parent = Layer.LIST
     private var rows = 1

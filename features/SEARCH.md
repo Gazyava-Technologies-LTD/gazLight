@@ -9,6 +9,9 @@ F6 or the category button narrows the current query to blocks (BlockItem), other
 
 Alt+Left and Alt+Right go back and forward through scopes and previews while the query and source index remain valid. Session favorites are cleared when the connection changes. No chat draft, inventory count, search query or favorite is saved by gazLight.
 
+## 0.3.1 presentation
+Search now opens in a single column. Click the group heading or use F6 for scopes, and click the gazLight logo or use Ctrl+, for settings. Open the selected result with Enter, Ctrl+Space, a double-click or a populated visible shortcut (up to Ctrl+7). The card shows the current inventory count separately from stack capacity. Ctrl+K and right-click still open the item menu. Use Ctrl+P or the menu for favorites. See [the visual contract](../design/SYSTEM.md).
+
 ## Routing
 In 0.3.0, # lists items, > opens item actions on selection, ! requests a ranking trace and ? opens help. Reserved sources without a provider return a localized unavailable state. There is no command execution. A double-quoted phrase matches a literal substring. Escape a quote or backslash inside quotes with a backslash. A bare registered namespace followed by a colon is part of an ID. An unrecognized field or namespace produces a diagnostic.
 

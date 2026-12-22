@@ -7,7 +7,6 @@ import dev.gazyava.gazlight.search.SearchContext
 import dev.gazyava.gazlight.search.SearchRunner
 import dev.gazyava.gazlight.search.Weights
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
@@ -30,10 +29,10 @@ class SearchScreen internal constructor(
     private val restore: () -> Unit
 ) : Screen(Component.translatable("gazlight.search")) {
     private val nav = SearchNavigation(preferences.favorites, context, runner)
-    private val field = EditBox(font, title)
+    private val painter = PanelPainter(preferences)
+    private val field = SearchField(font, title, painter.canvas)
     private var state = ItemSnapshot()
     private val icons = mutableMapOf<String, ItemStack>()
-    private val painter = PanelPainter(font, preferences)
     private lateinit var layout: PanelLayout
     val selectedItem: ItemHit? get() = nav.item
     val searchIssue get() = nav.page?.query?.issue
@@ -53,6 +52,7 @@ class SearchScreen internal constructor(
     override fun init() {
         field.setMaxLength(128)
         field.setBordered(false)
+        field.setTextShadow(false)
         field.setCanLoseFocus(false)
         field.setTextColor(0xfffff5ed.toInt())
         field.setHint(title)
@@ -63,11 +63,12 @@ class SearchScreen internal constructor(
     }
 
     override fun repositionElements() {
-        layout = PanelLayout(width, height)
+        layout = PanelLayout(width, height, nav.detail)
         val input = layout.input
         field.x = input.x
         field.y = input.y
         field.setSize(input.w, input.h)
+        field.textSize = 14.8f * layout.unit
         nav.resize(layout.rows)
     }
 
@@ -80,6 +81,7 @@ class SearchScreen internal constructor(
 
     override fun removed() {
         cancel()
+        painter.canvas.close()
         super.removed()
     }
 
@@ -136,7 +138,7 @@ class SearchScreen internal constructor(
             label("weights") + "   ›"
         )
         Layer.WEIGHTS -> preferences.weights.values().mapIndexed { i, value ->
-            label(weightLabels[i]) + "   ‹  " + kotlin.math.round(value * 100).toInt() + "  ›"
+            label(weightLabels[i]) + "   " + kotlin.math.round(value * 100).toInt()
         } + label("reset")
         else -> emptyList()
     }
@@ -233,6 +235,7 @@ class SearchScreen internal constructor(
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
+        if (layout.detail != nav.detail) repositionElements()
         val x = event.x().toInt()
         val y = event.y().toInt()
         val left = event.button() == Keys.MOUSE_BUTTON_LEFT
@@ -243,7 +246,7 @@ class SearchScreen internal constructor(
                 nav.highlight(index, count)
                 changeWeight(index, if (x < layout.menu(count).centerX) -5 else 5)
             } else if (left && index != null) activate(index)
-            else if (!layout.menu(count).contains(x, y) || y < layout.menu(count).y + 22) nav.back()
+            else if (!layout.menu(count).contains(x, y) || y < layout.option(count, 0).y) nav.back()
             return true
         }
         val slot = layout.rowAt(x, y)
@@ -268,7 +271,6 @@ class SearchScreen internal constructor(
             layout.category.contains(x, y) -> nav.show(Layer.CATEGORIES)
             layout.previewButton.contains(x, y) -> if (layer == Layer.LIST) activate() else nav.back()
             layout.actionButton.contains(x, y) -> nav.show(Layer.ACTIONS)
-            layout.starButton.contains(x, y) -> favorite()
             else -> return super.mouseClicked(event, doubleClick)
         }
         return true
@@ -288,19 +290,24 @@ class SearchScreen internal constructor(
 
     override fun extractBackground(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         if (minecraft.level == null) extractPanorama(g, delta)
-        g.fill(0, 0, width, height, 0x54130d20)
+        if (preferences.theme == Theme.GLASS || preferences.theme == Theme.FROST) extractBlurredBackground(g)
+        g.fill(0, 0, width, height, 0x20110d18)
     }
 
     override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+        if (layout.detail != nav.detail) repositionElements()
+        field.showCaret = !nav.modal
         val hit = nav.item
         if (icons.size > layout.rows * 2) icons.clear()
-        val preview = hit?.takeIf { layout.expanded || layer == Layer.PREVIEW }?.let {
+        val preview = hit?.takeIf { layout.detail }?.let {
             val item = stack(it)
             Preview(it, item, item?.let(inventoryCount))
         }
-        painter.draw(g, layout, nav, state, preview, ::stack, mouseX, mouseY, System.nanoTime() < copiedUntil)
+        painter.draw(g, layout, nav, state, preview, ::stack, inventoryCount, mouseX, mouseY,
+            System.nanoTime() < copiedUntil, minecraft.window.guiScale)
         super.extractRenderState(g, mouseX, mouseY, delta)
-        if (nav.modal) painter.menu(g, layout, nav, menuLabels(), mouseX, mouseY)
+        if (nav.modal) painter.menu(nav, menuLabels(), mouseX, mouseY)
+        painter.canvas.end()
         if (nav.page != null && lastDrawn != nav.startedNanos) {
             lastDrawn = nav.startedNanos
             firstFrameNanos = System.nanoTime() - lastDrawn

@@ -9,6 +9,9 @@ For 0.2.0 the same game test also checks the top-level options screen, keyboard 
 ## 0.3.0 search
 Run `.\gradlew.bat --offline clean build searchBenchmark runClientGameTest`. See [the search protocol and measurements](SEARCH.md). The JVM suite exercises RU/EN matches, bounds, malformed dictionaries, filters, weights, selection invalidation and late workers. ClientGameTest checks the packaged mod, real item properties, preview-only intents, ranking contributions, live reload and superseded queries. Inspect the screenshots named rank, weights, intents and help.
 
+## 0.3.1 interface
+Use the same JVM and client tasks. GlassLayoutTest checks the two reference proportions at 1586×992 with scale 2 and exercises 140 combinations of view, width and height. In the packaged test a disposable server places a small lakeside scene at dusk. Only the test temporarily hides the HUD for gallery shots. Compare glass-list, glass-detail, glass-selection and blockglass-small. Verify 12 шт. against the integrated player's inventory, a 64-item stack limit, readable Cyrillic, a distinct current row and a full ID in the card. Other captures exercise the standard HUD. GlassInput covers drag, replacement, scroll, modifiers, a preedit event and clicks. Fabric TestInput supplies zero modifier flags, so the two modified EditBox shortcuts use actual Minecraft KeyEvent instances with explicit modifiers.
+
 ## Full milestone matrix
 Use deterministic fixtures, fake clocks and seeded randomized JVM tests for domain logic. Run client smoke tests against the actual distribution. Report toolchain, hardware, sample size, commit and skipped checks. Keep sensitive data out of fixtures.
 - Search fixtures: алмаз, diamond, almaz, фдьфя, diamnd → diamond in top results. Exact ID wins. Switch language mid-query. Force slow A after fast B and verify B remains. Empty and invalid queries never execute. Test quoted tags, unmatched quotes, aliases and malicious JSON.

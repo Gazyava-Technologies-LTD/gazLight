@@ -42,6 +42,8 @@ class SearchNavigation(
     val trace get() = page?.results?.getOrNull(selected)?.trace
     val proposals get() = page?.query?.proposals.orEmpty()
     val proposal get() = proposals.getOrNull(selected)
+    val messageQuery get() = page?.query?.takeIf { it.issue != null || it.route == Route.HELP }
+    val categoryVisible get() = detail || (proposal == null && messageQuery == null)
     val openActions get() = page?.query?.route == Route.ACTIONS || page?.query?.alias?.action == AliasAction.ACTIONS
     val modal get() = layer != Layer.LIST && layer != Layer.PREVIEW
     val detail get() = layer == Layer.PREVIEW || modal && parent == Layer.PREVIEW

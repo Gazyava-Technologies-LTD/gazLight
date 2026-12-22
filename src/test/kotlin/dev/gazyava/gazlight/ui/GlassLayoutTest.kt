@@ -27,6 +27,14 @@ class GlassLayoutTest {
             for (width in listOf(320, 427, 499, 500, 512, 793, 860, 1024, 1920, 3840)) {
                 for (height in listOf(240, 260, 320, 450, 496, 640, 1080)) {
                     val ui = PanelLayout(width, height, detail)
+                    val strips = ui.glass.sortedBy { it.y }
+                    assertEquals(ui.panel.y, strips.first().y)
+                    assertEquals(ui.panel.bottom, strips.last().bottom)
+                    for ((a, b) in strips.zipWithNext()) assertEquals(a.bottom, b.y)
+                    for (strip in strips) {
+                        assertTrue(strip.h > 0 && strip.x >= ui.panel.x && strip.right <= ui.panel.right)
+                        assertEquals(ui.panel.centerX, strip.centerX)
+                    }
                     assertEquals(detail && width >= 500, ui.expanded)
                     assertTrue(ui.panel.x >= 12 && ui.panel.right <= width - 12)
                     assertTrue(ui.panel.y >= 12 && ui.panel.bottom <= height - 12)

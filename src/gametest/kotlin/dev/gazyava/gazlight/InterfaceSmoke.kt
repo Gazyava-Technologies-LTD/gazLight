@@ -69,7 +69,7 @@ internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, heigh
     verify { it.category == Category.ALL && it.selectedItem?.id == "minecraft:diamond" }
     ctrl(Keys.KEY_COMMA)
     verify { it.layer == Layer.SETTINGS }
-    waitTicks(4)
+    checkStaticPanel()
     takeScreenshot("settings-$suffix")
     input.pressKey(Keys.KEY_RETURN)
     input.pressKey(Keys.KEY_DOWN)

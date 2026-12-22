@@ -1,6 +1,7 @@
 package dev.gazyava.gazlight.ui
 
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 data class Box(val x: Int, val y: Int, val w: Int, val h: Int) {
     val right get() = x + w
@@ -27,6 +28,25 @@ class PanelLayout(width: Int, height: Int, val detail: Boolean = false) {
     val rows = ((height - 24 - top - footer - section - bottom) / rowHeight).coerceIn(1, 7)
     private val h = top + section + rows * rowHeight + bottom + footer
     val panel = Box((width - w) / 2, ((height * 0.475f).roundToInt() - h / 2).coerceAtLeast(12), w, h)
+    // Merge consecutive scanlines with the same inset. The background stops inside the glass rim.
+    val glass: List<Box> = buildList {
+        val radius = s(11)
+        var top = 0
+        var inset = radius
+        for (y in 0..radius) {
+            val dy = (radius - y - 0.5).coerceAtLeast(0.0)
+            val next = (radius - sqrt(radius * radius - dy * dy)).roundToInt()
+            if (next != inset) {
+                if (y > top) {
+                    add(Box(panel.x + inset, panel.y + top, panel.w - 2 * inset, y - top))
+                    add(Box(panel.x + inset, panel.bottom - y, panel.w - 2 * inset, y - top))
+                }
+                top = y
+                inset = next
+            }
+        }
+        add(Box(panel.x, panel.y + top, panel.w, panel.h - 2 * top))
+    }
     val header = Box(panel.x, panel.y, w, top)
     val body = Box(panel.x, header.bottom, w, h - top - footer)
     val list = body.copy(w = if (expanded) (body.w * 0.412f).roundToInt() else body.w)

@@ -45,19 +45,24 @@ private data class Tile(val page: Page, val x: Int, val y: Int, val w: Int, val 
 private class Page : AutoCloseable {
     private val texture = DynamicTexture("gazLight interface", WIDTH, HEIGHT, true)
     private val pixels = checkNotNull(texture.pixels).pixelBytes.order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
-    private var x = 1
-    private var y = 1
-    private var line = 0
+    // Keep a transparent texel on all sides for bilinear sampling.
+    private val spaces = mutableListOf(Box(0, 0, WIDTH, HEIGHT))
     private var dirty = false
     var lastFrame = 0L
 
     fun insert(w: Int, h: Int, paint: Graphics2D.() -> Unit): Tile? {
-        if (x + w >= WIDTH) {
-            x = 1
-            y += line + 2
-            line = 0
-        }
-        if (y + h >= HEIGHT) return null
+        val paddedW = w + 2
+        val paddedH = h + 2
+        val space = spaces.asSequence().filter { it.w >= paddedW && it.h >= paddedH }
+            .minByOrNull { it.w * it.h } ?: return null
+        spaces.remove(space)
+        val x = space.x + 1
+        val y = space.y + 1
+        // Split along the longer remainder so that labels can pack next to large surfaces.
+        val dx = space.w - paddedW
+        val dy = space.h - paddedH
+        if (dx > 2) spaces.add(Box(space.x + paddedW, space.y, dx, if (dx > dy) space.h else paddedH))
+        if (dy > 2) spaces.add(Box(space.x, space.y + paddedH, if (dx > dy) paddedW else space.w, dy))
         val tile = Tile(this, x, y, w, h)
         val image = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         val g = image.createGraphics()
@@ -75,8 +80,6 @@ private class Page : AutoCloseable {
             argb[i] = (p and 0xff00ff00.toInt()) or ((p ushr 16) and 255) or ((p and 255) shl 16)
         }
         for (row in 0 until h) pixels.put((y + row) * WIDTH + x, argb, row * w, w)
-        x += w + 2
-        line = maxOf(line, h)
         dirty = true
         return tile
     }
@@ -88,9 +91,11 @@ private class Page : AutoCloseable {
             tile.y.toFloat() / HEIGHT, (tile.y + tile.h).toFloat() / HEIGHT)
     }
 
-    fun flush() {
-        if (dirty) texture.upload()
+    fun flush(): Boolean {
+        if (!dirty) return false
+        texture.upload()
         dirty = false
+        return true
     }
 
     override fun close() = texture.close()
@@ -100,13 +105,19 @@ private class Page : AutoCloseable {
 internal class GlassCanvas : AutoCloseable {
     private lateinit var g: GuiGraphicsExtractor
     private var scale = 1
-    private var density = 1f
+    var density = 1f
+        private set
     private val pages = ArrayList<Page>()
     private val tiles = HashMap<Any, Tile>()
     private var frame = 0L
+    private var compacting = false
+    private var sheetLimit = 3
+    var uploads = 0L
+        private set
 
     fun begin(g: GuiGraphicsExtractor, ui: PanelLayout, guiScale: Int) {
-        if (pages.size > 3) close()
+        if (pages.size > sheetLimit) close()
+        compacting = pages.isEmpty()
         this.g = g
         scale = guiScale.coerceAtLeast(1)
         density = minOf(scale.toFloat(), (WIDTH - 16f) / ui.panel.w)
@@ -124,7 +135,9 @@ internal class GlassCanvas : AutoCloseable {
     }
 
     fun end() {
-        for (page in pages) page.flush()
+        // A single high-DPI frame must fit even if it exceeds the normal cache budget.
+        if (compacting) sheetLimit = maxOf(3, pages.size)
+        for (page in pages) if (page.flush()) uploads++
         if (pages.size > 2) {
             val stale = pages.filter { it.lastFrame < frame - 1 }.take(pages.size - 2)
             if (stale.isNotEmpty()) {
@@ -140,7 +153,7 @@ internal class GlassCanvas : AutoCloseable {
         if (w <= 0 || h <= 0) return
         val tile = tiles.getOrPut(key) {
             require(sourceWidth in 1..WIDTH - 2 && sourceHeight in 1..HEIGHT - 2)
-            pages.lastOrNull()?.insert(sourceWidth, sourceHeight, paint)
+            pages.firstNotNullOfOrNull { it.insert(sourceWidth, sourceHeight, paint) }
                 ?: checkNotNull(Page().also(pages::add).insert(sourceWidth, sourceHeight, paint))
         }
         tile.page.lastFrame = frame

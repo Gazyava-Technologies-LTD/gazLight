@@ -30,6 +30,10 @@ class SearchScreen internal constructor(
 ) : Screen(Component.translatable("gazlight.search")) {
     private val nav = SearchNavigation(preferences.favorites, context, runner)
     private val painter = PanelPainter(preferences)
+    private val backdrop = GlassBackdrop()
+    val panelBlurReady get() = backdrop.ready
+    val panelUploads get() = painter.canvas.uploads
+    internal fun captureBackground() = backdrop.capture(minecraft)
     private val field = SearchField(font, title, painter.canvas)
     private var state = ItemSnapshot()
     private val icons = mutableMapOf<String, ItemStack>()
@@ -82,6 +86,7 @@ class SearchScreen internal constructor(
     override fun removed() {
         cancel()
         painter.canvas.close()
+        backdrop.close()
         super.removed()
     }
 
@@ -268,7 +273,7 @@ class SearchScreen internal constructor(
         when {
             layout.back.contains(x, y) -> onClose()
             layout.settings.contains(x, y) -> nav.show(Layer.SETTINGS)
-            layout.category.contains(x, y) -> nav.show(Layer.CATEGORIES)
+            nav.categoryVisible && layout.category.contains(x, y) -> nav.show(Layer.CATEGORIES)
             layout.previewButton.contains(x, y) -> if (layer == Layer.LIST) activate() else nav.back()
             layout.actionButton.contains(x, y) -> nav.show(Layer.ACTIONS)
             else -> return super.mouseClicked(event, doubleClick)
@@ -277,11 +282,21 @@ class SearchScreen internal constructor(
     }
 
     override fun getNarrationMessage(): Component {
+        val message = nav.messageQuery
+        val item = nav.item
         val description = when {
             nav.modal -> menuLabels()[nav.option]
             nav.proposal != null -> nav.proposal!!.description()
-            nav.page?.query?.issue != null -> nav.page!!.query.feedback().first()
-            nav.item != null -> nav.item!!.title
+            message != null -> message.feedback().joinToString(". ")
+            item != null && nav.detail -> buildList {
+                add(item.title)
+                add(item.id)
+                stack(item)?.let { stack ->
+                    inventoryCount(stack)?.let { add(label("inventory") + " " + it.quantity()) }
+                    add(label("stack") + " " + stack.maxStackSize)
+                }
+            }.joinToString(". ")
+            item != null -> item.title
             state.failed -> label("failed")
             else -> label(if (searchPending) "loading" else "empty")
         }
@@ -290,7 +305,10 @@ class SearchScreen internal constructor(
 
     override fun extractBackground(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         if (minecraft.level == null) extractPanorama(g, delta)
-        if (preferences.theme == Theme.GLASS || preferences.theme == Theme.FROST) extractBlurredBackground(g)
+        if (layout.detail != nav.detail) repositionElements()
+        if (preferences.theme == Theme.GLASS || preferences.theme == Theme.FROST) {
+            if (!backdrop.draw(minecraft, g, layout)) extractBlurredBackground(g)
+        } else backdrop.close()
         g.fill(0, 0, width, height, 0x20110d18)
     }
 

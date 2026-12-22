@@ -1,5 +1,6 @@
 package dev.gazyava.gazlight.ui
 
+import com.mojang.blaze3d.platform.cursor.CursorTypes
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemSnapshot
 import dev.gazyava.gazlight.search.Route
@@ -49,10 +50,11 @@ internal class PanelPainter(private val preferences: Preferences) {
         canvas.begin(g, ui, guiScale)
         canvas.panel(ui.panel, theme)
         val query = nav.page?.query
+        val messageQuery = nav.messageQuery
         header(nav)
         when {
             nav.proposal != null -> proposals(nav)
-            query != null && (query.issue != null || query.route == Route.HELP) -> message(query.feedback())
+            messageQuery != null -> message(messageQuery.feedback())
             else -> {
                 if (!ui.detail || ui.expanded) list(nav, snapshot, stack, count)
                 if (ui.expanded) {
@@ -82,6 +84,7 @@ internal class PanelPainter(private val preferences: Preferences) {
         val box = ui.header
         val back = ui.back
         val detail = ui.detail || nav.category != Category.ALL
+        if (back.over() || (nav.categoryVisible && ui.category.over())) g.requestCursor(CursorTypes.POINTING_HAND)
         if (detail || back.over()) {
             canvas.pill(back.inset(s(2f)), 4 * u, if (back.over()) 0x3cffffff else 0x26ffffff)
             canvas.mark(Mark.BACK, back.centerX.toFloat(), back.centerY.toFloat(), 12 * u, white)
@@ -133,6 +136,7 @@ internal class PanelPainter(private val preferences: Preferences) {
             val hit = nav.visible(slot) ?: break
             val row = ui.row(slot)
             val chosen = nav.first + slot == nav.selected
+            if (row.over()) g.requestCursor(CursorTypes.POINTING_HAND)
             if (!chosen && row.over()) canvas.pill(row, 6 * u, 0x0fffffff)
             val icon = stack(hit)
             if (icon != null) {
@@ -194,6 +198,7 @@ internal class PanelPainter(private val preferences: Preferences) {
             ui.body.w - 20 * u, Align.CENTER, true)
         for ((i, choice) in nav.proposals.withIndex()) {
             val row = ui.proposal(count, i)
+            if (row.over()) g.requestCursor(CursorTypes.POINTING_HAND)
             if (i == nav.selected || row.over()) canvas.pill(row, 6 * u, if (i == nav.selected) theme.slot else 0x14ffffff)
             canvas.text(choice.description(), x, row.centerY.toFloat(), 10.5f * u, white, row.w - 12 * u, Align.CENTER)
         }
@@ -220,6 +225,9 @@ internal class PanelPainter(private val preferences: Preferences) {
         val actions = ui.actionButton
         val canOpen = nav.item != null || nav.proposal != null || ui.detail
         val canAct = nav.item != null
+        if (brand.over() || (canOpen && primary.over()) || (canAct && actions.over())) {
+            g.requestCursor(CursorTypes.POINTING_HAND)
+        }
         val separator = (primary.right + actions.x) / 2
         g.fill(separator, box.centerY - s(6f), separator + 1, box.centerY + s(6f), rule)
         fun key(right: Int, width: Float, name: String, enabled: Boolean, over: Boolean): Int {
@@ -248,7 +256,7 @@ internal class PanelPainter(private val preferences: Preferences) {
     fun menu(nav: SearchNavigation, labels: List<String>, x: Int, y: Int) {
         g.nextStratum()
         val box = ui.menu(labels.size)
-        canvas.pill(ui.panel, 11 * u, 0x9b0e0b13.toInt())
+        for (strip in ui.glass) g.fill(strip.x, strip.y, strip.right, strip.bottom, 0x9b0e0b13.toInt())
         canvas.panel(box, theme, modal = true)
         canvas.text(label(nav.layer.name.lowercase()), box.x + 14 * u, box.y + 17 * u,
             11.6f * u, white, box.w - 62 * u, bold = true)
@@ -256,6 +264,7 @@ internal class PanelPainter(private val preferences: Preferences) {
         for ((i, value) in labels.withIndex()) {
             val row = ui.option(labels.size, i)
             val chosen = i == nav.option
+            if (row.contains(x, y)) g.requestCursor(CursorTypes.POINTING_HAND)
             if (chosen || row.contains(x, y)) canvas.pill(row, 5 * u, if (chosen) theme.slot else 0x14ffffff)
             val parts = value.split("   ", limit = 2)
             val weight = nav.layer == Layer.WEIGHTS && i < 5

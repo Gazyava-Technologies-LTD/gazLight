@@ -33,6 +33,9 @@ internal fun ClientGameTestContext.checkGlassInput() {
         }
     }
 
+    enterQuery("?")
+    click(root.category)
+    verify { screen, _ -> screen.layer == Layer.LIST && "Как искать" in screen.narrationMessage.string }
     enterQuery("алмаз")
     input.setCursorPos(root.input.x * 2.0 + 1, root.input.centerY * 2.0)
     input.holdMouse(Keys.MOUSE_BUTTON_LEFT)
@@ -68,9 +71,13 @@ internal fun ClientGameTestContext.checkGlassInput() {
 
     click(root.settings)
     verify { screen, _ -> screen.layer == Layer.SETTINGS }
+    checkStaticPanel()
     input.pressKey(Keys.KEY_ESCAPE)
     click(root.previewButton)
-    verify { screen, _ -> screen.layer == Layer.PREVIEW }
+    verify { screen, _ ->
+        val spoken = screen.narrationMessage.string
+        screen.layer == Layer.PREVIEW && "minecraft:diamond" in spoken && "12 шт." in spoken
+    }
     click(preview.category)
     verify { screen, _ -> screen.layer == Layer.CATEGORIES }
     input.pressKey(Keys.KEY_ESCAPE)

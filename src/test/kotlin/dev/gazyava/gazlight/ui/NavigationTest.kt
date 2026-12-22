@@ -101,4 +101,18 @@ class NavigationTest {
         nav.show(Layer.ACTIONS)
         assertFalse(nav.back())
     }
+
+    @Test fun noInvisibleCategoryTargetInHelpOrErrorMessages() {
+        assertTrue(nav.categoryVisible)
+        for (text in listOf("?", "stack:>64 stack:<=64", "tag:\"broken")) {
+            nav.update(index, text)
+            assertNotNull(nav.messageQuery)
+            assertFalse(nav.categoryVisible)
+        }
+        nav.update(index, "item_99")
+        assertNull(nav.messageQuery)
+        assertTrue(nav.categoryVisible)
+        nav.show(Layer.PREVIEW)
+        assertTrue(nav.categoryVisible)
+    }
 }

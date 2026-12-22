@@ -1,5 +1,6 @@
 package dev.gazyava.gazlight.ui
 
+import com.mojang.blaze3d.platform.cursor.CursorTypes
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.EditBox
@@ -14,8 +15,14 @@ internal class SearchField(font: Font, title: Component, private val canvas: Gla
     var showCaret = true
     private var anchor = 0
     private var first = 0
+    private data class Run(val text: String, val cursor: Int, val width: Int, val size: Float, val density: Float, val end: Int)
+    private var run: Run? = null
     private var editing = false
     private var lastMove = System.nanoTime()
+
+    override fun handleCursor(g: GuiGraphicsExtractor) {
+        if (showCaret && isHovered) g.requestCursor(CursorTypes.IBEAM)
+    }
 
     override fun setCursorPosition(position: Int) {
         super.setCursorPosition(position)
@@ -35,6 +42,10 @@ internal class SearchField(font: Font, title: Component, private val canvas: Gla
     private fun width(from: Int, to: Int) = canvas.width(value.substring(from, to), textSize)
 
     private fun visibleEnd(): Int {
+        run?.let {
+            if (value == it.text && cursorPosition == it.cursor && width == it.width &&
+                textSize == it.size && canvas.density == it.density) return it.end
+        }
         val room = (width - 3).coerceAtLeast(1)
         first = first.coerceIn(0, cursorPosition)
         if (first < value.length && value[first].isLowSurrogate()) first = maxOf(0, first - 1)
@@ -46,6 +57,7 @@ internal class SearchField(font: Font, title: Component, private val canvas: Gla
         }
         var end = value.length
         while (end > cursorPosition && width(first, end) > room) end = value.offsetByCodePoints(end, -1)
+        run = Run(value, cursorPosition, width, textSize, canvas.density, end)
         return end
     }
 

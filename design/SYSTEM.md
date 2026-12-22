@@ -6,6 +6,10 @@ Enter opens the card. From 500 logical units wide, show a list at the left and a
 
 Use the live scene and respect Minecraft's menu blur setting. Glass combines a dark translucent surface with warm and violet highlights, a fine rim, restrained shadow and circular corner radii. The logo, magnifier and return arrow use local vector paths. Text uses installed Segoe UI faces when present and falls back to JVM logical fonts. No fonts are downloaded or distributed. The screen owns and releases its texture sheets. Native EditBox handles input, clipboard, IME composition and narration. Draw selection and place the cursor using the same advances as the displayed text. The four saved theme IDs remain valid. Reduced motion skips selection, scrolling and icon transitions.
 
+BlockGlass and Frost blur the world inside the rounded panel. The client downsamples the current frame on the GPU at the end of the main level pass. The title panorama and renderers without a usable level pass use Minecraft's own menu blur. Setting the game's blur to zero releases the targets and leaves the translucent surface. Carbon and Native use opaque panels. No frame pixels leave the GPU in the production renderer. The screen releases its targets and texture sheets on close. Static frames reuse text and icons even with settings open.
+
+An I-beam identifies editable text. Clickable rows, active buttons and menu choices use a pointing hand. Help, validation messages and proposal lists replace the item heading and its click target. Screen narration includes the current help or error text and announces the selected item's ID, inventory quantity and stack limit in the card when available.
+
 ## Earlier design references
 BlockGlass was the owner-selected default for 0.2.0 and 0.3.0. Carbon, Native, Frost and Hybrid remain references for later theme work. SVGs illustrate composition with sample data. Implement responsive components. Use game registry icons at runtime. No external font downloads.
 ## Layout

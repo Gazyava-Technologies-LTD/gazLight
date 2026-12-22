@@ -31,6 +31,7 @@ class SearchSmoke : FabricClientGameTest {
         input.typeChars("diamond")
         waitFor { (it.gui.screen() as SearchScreen).selectedItem?.id == "minecraft:diamond" }
         takeScreenshot("diamond")
+        onClient { check(!(it.gui.screen() as SearchScreen).panelBlurReady) }
         checkIssue("damage:>6", SearchIssue.WORLD)
         checkLanguages("Diamond")
         input.pressKey(InputConstants.KEY_DOWN)
@@ -122,13 +123,27 @@ class SearchSmoke : FabricClientGameTest {
             }
             input.setCursorPos(4.0, 4.0)
             waitTicks(10)
-            takeScreenshot("glass-list")
+            input.pressKey(InputConstants.KEY_HOME)
+            input.pressKey(InputConstants.KEY_END)
+            checkGlassShot(takeScreenshot("glass-list"), detail = false)
             input.pressKey(InputConstants.KEY_RETURN)
             waitTicks(6)
-            takeScreenshot("glass-detail")
+            input.pressKey(InputConstants.KEY_END)
+            checkGlassShot(takeScreenshot("glass-detail"), detail = true)
             input.pressKey(InputConstants.KEY_ESCAPE)
             onClient { check((it.gui.screen() as SearchScreen).selectedItem?.id == "minecraft:diamond") }
+            checkGlassBlur()
             checkGlassInput()
+            input.resizeWindow(1920, 1080)
+            onClient {
+                it.options.guiScale().set(3)
+                it.resizeGui()
+            }
+            waitTicks(6)
+            onClient { check((it.gui.screen() as SearchScreen).panelBlurReady) }
+            checkStaticPanel()
+            takeScreenshot("glass-3x")
+            checkGlassResize()
             if (hideHud) onClient { it.gui.hud.toggle() }
             input.resizeWindow(1024, 640)
             onClient {

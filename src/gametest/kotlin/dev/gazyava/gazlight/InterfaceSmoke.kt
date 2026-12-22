@@ -9,7 +9,7 @@ import dev.gazyava.gazlight.ui.SearchScreen
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.gui.components.EditBox
 
-internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, height: Int) {
+internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, height: Int, previousPreview: String? = null): String {
     val ui = PanelLayout(width / scale, height / scale)
     fun click(box: Box) {
         input.setCursorPos(box.centerX * scale.toDouble(), box.centerY * scale.toDouble())
@@ -25,12 +25,13 @@ internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, heigh
         input.releaseControl()
     }
     val suffix = "$width-${scale}x"
+    val second = previousPreview ?: "minecraft:deepslate_diamond_ore"
     click(ui.row(1))
-    verify { it.selectedItem?.id == "minecraft:deepslate_diamond_ore" }
+    verify { it.selectedItem?.id == second && (it.selectedTrace!!.frequency > 0) == (previousPreview != null) }
     input.pressKey(Keys.KEY_UP)
     verify { it.selectedItem?.id == "minecraft:diamond" }
     input.scroll(-1.0)
-    verify { it.selectedItem?.id == "minecraft:deepslate_diamond_ore" }
+    verify { it.selectedItem?.id == second }
     input.scroll(1.0)
     verify { it.selectedItem?.id == "minecraft:diamond" }
     input.pressKey(Keys.KEY_PAGEDOWN)
@@ -91,4 +92,5 @@ internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, heigh
         takeScreenshot("blockglass-small")
         input.pressKey(Keys.KEY_ESCAPE)
     }
+    return target
 }

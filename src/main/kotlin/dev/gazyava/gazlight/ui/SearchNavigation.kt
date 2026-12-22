@@ -9,9 +9,12 @@ import dev.gazyava.gazlight.search.SearchContext
 import dev.gazyava.gazlight.search.SearchPage
 
 typealias Category = ItemScope
-enum class Layer { LIST, PREVIEW, ACTIONS, CATEGORIES, SETTINGS }
+enum class Layer { LIST, PREVIEW, ACTIONS, CATEGORIES, SETTINGS, WEIGHTS }
 
-class SearchNavigation(private val favorites: MutableSet<String>) {
+class SearchNavigation(
+    private val favorites: MutableSet<String>,
+    private val context: () -> SearchContext = { SearchContext() }
+) {
     var category = Category.ALL
         private set
     var layer = Layer.LIST
@@ -27,6 +30,7 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
     var option = 0
         private set
     val item get() = hits.getOrNull(selected)
+    val trace get() = page?.results?.getOrNull(selected)?.trace
     val proposals get() = page?.query?.proposals.orEmpty()
     val proposal get() = proposals.getOrNull(selected)
     val openActions get() = page?.query?.route == Route.ACTIONS || page?.query?.alias?.action == AliasAction.ACTIONS
@@ -44,7 +48,7 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
         val keep = if (query == text) item?.id else null
         index = source
         query = text
-        page = source?.search(text, SearchContext(category, favorites), limit = 4096)
+        page = source?.search(text, context().copy(scope = category, pins = favorites.toSet()), limit = 4096)
         hits = page?.results.orEmpty().map { it.hit }
         if (hits.isEmpty() || (keep != null && hits.none { it.id == keep })) {
             if (layer == Layer.PREVIEW || layer == Layer.ACTIONS) layer = Layer.LIST
@@ -84,7 +88,7 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
         val id = item?.id ?: return
         forward.clear()
         if (!favorites.add(id)) favorites.remove(id)
-        if (category == Category.FAVORITES) update(index, query)
+        update(index, query)
     }
 
     fun show(target: Layer) {
@@ -103,6 +107,10 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
     // True means that the navigation stack consumed Escape.
     fun back(): Boolean {
         when {
+            layer == Layer.WEIGHTS -> {
+                layer = Layer.SETTINGS
+                option = 5
+            }
             modal -> layer = parent
             else -> {
                 if (layer == Layer.LIST && category == Category.ALL) return false

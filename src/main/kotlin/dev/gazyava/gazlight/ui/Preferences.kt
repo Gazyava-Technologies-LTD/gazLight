@@ -1,5 +1,8 @@
 package dev.gazyava.gazlight.ui
 
+import dev.gazyava.gazlight.search.ActivationHistory
+import dev.gazyava.gazlight.search.Weights
+
 enum class Theme(val title: String, val top: Int, val bottom: Int, val accent: Int, val slot: Int) {
     GLASS("BlockGlass", 0xf137212a.toInt(), 0xf1171825.toInt(), 0xff89e9da.toInt(), 0xff493d49.toInt()),
     CARBON("Carbon", 0xff20242c.toInt(), 0xff17191e.toInt(), 0xff95c7ff.toInt(), 0xff343b48.toInt()),
@@ -13,7 +16,20 @@ class Preferences {
     var durationMs = 120
     val duration get() = if (reduced) 0 else durationMs
     var pause = true
+    var developer = false
+    var weights = Weights()
+    var personalization = true
+        set(value) {
+            field = value
+            if (!value) history.clear()
+        }
     val favorites = mutableSetOf<String>()
+    val history = ActivationHistory()
+
+    fun resetSession() {
+        favorites.clear()
+        history.clear()
+    }
 
     fun nextTheme() {
         theme = Theme.entries[(theme.ordinal + 1) % Theme.entries.size]

@@ -1,6 +1,7 @@
 package dev.gazyava.gazlight
 
 import com.mojang.blaze3d.platform.InputConstants as Keys
+import dev.gazyava.gazlight.search.MatchKind
 import dev.gazyava.gazlight.search.Proposal
 import dev.gazyava.gazlight.search.SearchIssue
 import dev.gazyava.gazlight.ui.Layer
@@ -92,4 +93,48 @@ internal fun ClientGameTestContext.checkDictionary() {
     input.pressKey(Keys.KEY_ESCAPE)
     enterQuery("?")
     takeScreenshot("help")
+}
+
+internal fun ClientGameTestContext.checkRanking() {
+    fun trace() = computeOnClient<dev.gazyava.gazlight.search.RankTrace, Exception> {
+        requireNotNull((it.gui.screen() as SearchScreen).selectedTrace)
+    }
+    val keys = input
+    enterQuery("! фдьфя")
+    val personalized = trace()
+    check(personalized.kind == MatchKind.LAYOUT_TRANSLITERATION && personalized.matched == "алмаз")
+    check(personalized.availability > 0 && personalized.context > 0)
+    check(personalized.frequency > 0 && personalized.recency > 0)
+    keys.pressKey(Keys.KEY_RETURN)
+    waitTicks(4)
+    takeScreenshot("rank")
+    keys.pressKey(Keys.KEY_ESCAPE)
+    keys.holdControl()
+    keys.pressKey(Keys.KEY_COMMA)
+    keys.releaseControl()
+    repeat(3) { keys.pressKey(Keys.KEY_DOWN) }
+    keys.pressKey(Keys.KEY_RETURN)
+    val plain = trace()
+    check(plain.score == plain.lexical && plain.matched == "алмаз")
+    keys.pressKey(Keys.KEY_RETURN)
+    check(trace().frequency == 0.0 && trace().context > 0)
+    keys.pressKey(Keys.KEY_DOWN)
+    keys.pressKey(Keys.KEY_RETURN)
+    keys.pressKey(Keys.KEY_DOWN)
+    keys.pressKey(Keys.KEY_RETURN)
+    runOnClient<Exception> { check((it.gui.screen() as SearchScreen).layer == Layer.WEIGHTS) }
+    keys.pressKey(Keys.KEY_RIGHT)
+    check(trace().lexical > plain.lexical)
+    waitTicks(4)
+    takeScreenshot("weights")
+    keys.pressKey(Keys.KEY_UP)
+    keys.pressKey(Keys.KEY_RETURN)
+    check(trace().lexical == plain.lexical)
+    keys.pressKey(Keys.KEY_ESCAPE)
+    runOnClient<Exception> { check((it.gui.screen() as SearchScreen).layer == Layer.SETTINGS) }
+    keys.pressKey(Keys.KEY_UP)
+    keys.pressKey(Keys.KEY_RETURN)
+    keys.pressKey(Keys.KEY_ESCAPE)
+    enterQuery("diamond")
+    check(trace().frequency == 0.0)
 }

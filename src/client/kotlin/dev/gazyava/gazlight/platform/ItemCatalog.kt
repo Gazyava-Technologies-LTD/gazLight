@@ -4,6 +4,8 @@ import dev.gazyava.gazlight.search.ItemFacts
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemIndex
 import dev.gazyava.gazlight.search.ItemSnapshot
+import dev.gazyava.gazlight.search.SearchContext
+import dev.gazyava.gazlight.ui.Preferences
 import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.Minecraft
@@ -99,6 +101,20 @@ internal class ItemCatalog {
         Minecraft.getInstance().player?.inventory?.nonEquipmentItems?.sumOf { carried ->
             if (carried.item === item.item) carried.count() else 0
         }
+
+    fun context(client: Minecraft, preferences: Preferences): SearchContext {
+        val player = client.player
+        if (player == null || !preferences.personalization) return SearchContext(weights = preferences.weights)
+        val registry = BuiltInRegistries.ITEM
+        fun id(stack: ItemStack) = if (stack.isEmpty) null else registry.getKey(stack.item).toString()
+        val held = setOfNotNull(id(player.mainHandItem), id(player.offhandItem))
+        val carried = player.inventory.nonEquipmentItems.mapNotNullTo(mutableSetOf(), ::id)
+        return SearchContext(
+            held = held, carried = carried, nowMs = System.nanoTime() / 1_000_000L,
+            usage = if (client.singleplayerServer?.isPublished == false) preferences.history.snapshot() else emptyMap(),
+            weights = preferences.weights
+        )
+    }
 
     fun refresh(client: Minecraft, retry: Boolean = false) {
         val current = Language.getInstance()

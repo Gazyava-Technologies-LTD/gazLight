@@ -3,6 +3,7 @@ package dev.gazyava.gazlight.ui
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemSnapshot
 import dev.gazyava.gazlight.search.Query
+import dev.gazyava.gazlight.search.RankTrace
 import dev.gazyava.gazlight.search.Route
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -120,7 +121,12 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         } else {
             if (!detail || ui.expanded) drawList(g, ui, nav, snapshot, stack)
             if (ui.expanded) fill(ui.list.right, body.y, ui.list.right + 1, body.bottom, LINE)
-            if (ui.expanded || detail) drawPreview(g, ui.preview, preview, query)
+            if (ui.expanded || detail) {
+                val trace = nav.trace
+                if (trace != null && (preferences.developer || query?.route == Route.DIAGNOSTICS)) {
+                    drawTrace(g, ui.preview, trace)
+                } else drawPreview(g, ui.preview, preview, query)
+            }
         }
         val brand = if (copied) label("copied") else "gazLight"
         if (ui.previewButton.x - ui.controls.x >= font.width(brand) + 10) {
@@ -153,6 +159,7 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         val count = if (nav.item == null) "0" else "${nav.selected + 1} / ${nav.hits.size}"
         val head = when {
             state.failed -> label("failed")
+            nav.page?.query?.route == Route.DIAGNOSTICS -> label("score.title")
             nav.openActions -> label("actionHint")
             nav.page?.query?.alias != null -> label("aliasHint")
             nav.page?.query?.route == Route.ITEMS -> label("itemsHint")
@@ -202,6 +209,25 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
             val offset = scrollbar.at(nav.first.toFloat() / (nav.hits.size - ui.rows))
             val start = list.y + 19 + ((track - size) * offset).roundToInt()
             fill(list.right - 4, start, list.right - 2, start + size, 0x88ffffff.toInt())
+        }
+    }
+
+    private fun drawTrace(g: GuiGraphicsExtractor, box: Box, trace: RankTrace) = with(g) {
+        val line = minOf(25, (box.h - 8) / 8)
+        val start = box.centerY - line * 4
+        val name = label("kind." + trace.kind.name.lowercase())
+        val matched = if (trace.matched.isEmpty()) name else name + "   →   " + trace.matched
+        centeredText(font, fit(label("score.title"), box.w - 24), box.centerX, start + line / 2 - 4, accent)
+        centeredText(font, fit(matched, box.w - 24), box.centerX, start + line + line / 2 - 4, text)
+        val values = listOf(trace.lexical, trace.context, trace.availability, trace.frequency, trace.recency, trace.score)
+        for ((i, value) in values.withIndex()) {
+            val y = start + (i + 2) * line
+            fill(box.x + 14, y, box.right - 14, y + 1, LINE)
+            val key = if (i == 5) "score.total" else weightLabels[i]
+            val percent = (value * 1000).roundToInt()
+            val shown = "${percent / 10}.${percent % 10}%"
+            text(font, label(key), box.x + 14, y + line / 2 - 4, muted)
+            text(font, shown, box.right - 14 - font.width(shown), y + line / 2 - 4, if (i == 5) accent else text)
         }
     }
 

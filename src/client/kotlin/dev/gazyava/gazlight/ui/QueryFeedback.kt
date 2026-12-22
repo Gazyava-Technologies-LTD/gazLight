@@ -6,6 +6,8 @@ import dev.gazyava.gazlight.search.Proposal
 import dev.gazyava.gazlight.search.Query
 import dev.gazyava.gazlight.search.SearchIssue
 
+internal val weightLabels = listOf("score.lexical", "score.context", "score.availability", "score.frequency", "score.recency")
+
 internal fun Query.feedback(): List<String> {
     val problem = issue
     if (problem != null) return buildList {

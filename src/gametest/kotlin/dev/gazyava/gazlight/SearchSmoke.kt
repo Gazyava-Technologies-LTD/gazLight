@@ -80,8 +80,10 @@ class SearchSmoke : FabricClientGameTest {
                 check(!it.mouseHandler.isMouseGrabbed)
             }
             takeScreenshot("iron")
+            onClient { it.gui.toastManager().clear() }
             checkFilters()
             checkDictionary()
+            checkRanking()
             input.pressKey(InputConstants.KEY_W)
             onClient { check(!it.options.keyUp.isDown) }
             input.pressKey(InputConstants.KEY_ESCAPE)
@@ -115,14 +117,14 @@ class SearchSmoke : FabricClientGameTest {
             }
             waitTicks(6)
             takeScreenshot("almaz-1x")
-            checkNavigation(1, 1024, 640)
+            val previousPreview = checkNavigation(1, 1024, 640)
             input.resizeWindow(854, 480)
             onClient {
                 it.options.guiScale().set(2)
                 it.resizeGui()
             }
             waitTicks(4)
-            checkNavigation(2, 854, 480)
+            checkNavigation(2, 854, 480, previousPreview)
             input.pressKey(InputConstants.KEY_ESCAPE)
             onClient {
                 check(it.gui.screen() == null && it.mouseHandler.isMouseGrabbed)

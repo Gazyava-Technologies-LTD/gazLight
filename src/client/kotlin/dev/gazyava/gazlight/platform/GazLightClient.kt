@@ -77,7 +77,7 @@ class GazLightClient : ClientModInitializer {
             if (client.connection !== connection || client.level !== level) {
                 connection = client.connection
                 level = client.level
-                preferences.favorites.clear()
+                preferences.resetSession()
                 catalog.invalidate(newSession = true)
             }
             val current = client.gui.screen()
@@ -107,7 +107,7 @@ class GazLightClient : ClientModInitializer {
         val chest = parent as? ContainerScreen
         val screen = SearchScreen(
             catalog::snapshot, catalog::icon, catalog::inventoryCount,
-            chest != null || parent is ChatScreen, preferences
+            chest != null || parent is ChatScreen, preferences, { catalog.context(client, preferences) }
         ) {
             val valid = client.player === player && client.level === level &&
                 (chest == null || player?.containerMenu === chest.menu)

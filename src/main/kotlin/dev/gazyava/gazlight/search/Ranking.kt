@@ -12,6 +12,16 @@ data class Weights(
         require(listOf(lexical, context, availability, frequency, recency).all { it in 0.0..1.0 })
         require(total > 0.0)
     }
+
+    fun values() = listOf(lexical, context, availability, frequency, recency)
+
+    fun adjust(index: Int, delta: Int): Weights {
+        val next = values().toMutableList()
+        val current = kotlin.math.round(next[index] * 100).toInt()
+        next[index] = (current + delta).coerceIn(0, 100) / 100.0
+        if (next.all { it == 0.0 }) return this
+        return Weights(next[0], next[1], next[2], next[3], next[4])
+    }
 }
 
 data class Usage(val count: Int, val lastMs: Long)
@@ -58,14 +68,16 @@ data class SearchContext(
             match.lexical * weights.lexical / total,
             if (hit.id in held) weights.context / total else 0.0,
             if (hit.id in carried) weights.availability / total else 0.0,
-            frequency * weights.frequency / total, recency * weights.recency / total
+            frequency * weights.frequency / total, recency * weights.recency / total,
+            if (match.kind == MatchKind.BROWSE) history?.lastMs else null
         )
     }
 }
 
 data class RankTrace(
     val kind: MatchKind, val matched: String, val pinned: Boolean,
-    val lexical: Double, val context: Double, val availability: Double, val frequency: Double, val recency: Double
+    val lexical: Double, val context: Double, val availability: Double, val frequency: Double, val recency: Double,
+    val lastActivation: Long? = null
 ) {
     val score = lexical + context + availability + frequency + recency
 }
@@ -74,6 +86,7 @@ data class RankedItem(val hit: ItemHit, val trace: RankTrace)
 
 internal val bestFirst = compareBy<RankedItem> { it.trace.kind.tier }
     .thenByDescending { it.trace.kind == MatchKind.BROWSE && it.trace.pinned }
+    .thenByDescending { it.trace.lastActivation }
     .thenByDescending { it.trace.score }
     .thenByDescending { it.trace.pinned }
     .thenBy { it.hit.id }

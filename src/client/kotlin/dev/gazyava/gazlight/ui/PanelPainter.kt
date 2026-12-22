@@ -4,7 +4,9 @@ import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemSnapshot
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
+import kotlin.math.roundToInt
 
 internal data class Preview(val hit: ItemHit, val stack: ItemStack?, val count: Int?)
 
@@ -18,6 +20,16 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
     private val accent get() = theme.accent
     private var mouseX = 0
     private var mouseY = 0
+    private val selection = Motion()
+    private val scrollbar = Motion()
+    private val hover = mutableMapOf<Box, Motion>()
+    private var frameMs = 0L
+    private var lastView: Pair<Category, Layer>? = null
+    private var reveal = Motion(0f)
+    private var lastId: String? = null
+    private var iconMotion = Motion(0f)
+
+    private fun Motion.at(target: Float) = sample(target, frameMs, preferences.duration)
 
     private fun fit(value: String, width: Int): String =
         if (font.width(value) <= width) value
@@ -40,11 +52,12 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
 
     private fun GuiGraphicsExtractor.button(box: Box, value: String, active: Boolean = false, enabled: Boolean = true) {
         slot(box)
-        val hover = enabled && box.contains(mouseX, mouseY)
-        if (hover) outline(box.x, box.y, box.w, box.h, accent)
+        val over = enabled && box.contains(mouseX, mouseY)
+        val strength = hover.getOrPut(box) { Motion(0f) }.at(if (over) 1f else 0f)
+        if (strength > 0) outline(box.x, box.y, box.w, box.h, (accent and 0xffffff) or ((strength * 255).toInt() shl 24))
         val color = when {
             !enabled -> 0xffb5aeb7.toInt()
-            active || hover -> accent
+            active || over -> accent
             else -> text
         }
         centeredText(font, fit(value, box.w - 8), box.centerX, box.centerY - 4, color)
@@ -64,6 +77,13 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
     ) = with(g) {
         mouseX = x
         mouseY = y
+        frameMs = System.nanoTime() / 1_000_000L
+        val view = nav.category to nav.layer
+        if (lastView != view) {
+            lastView = view
+            reveal = Motion(0f)
+        }
+        if (hover.size > 12) hover.clear()
         panel(ui.panel)
         button(ui.back, "←")
         button(ui.category, nav.category.label() + "  ▾")
@@ -83,6 +103,18 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         button(ui.previewButton, if (detail) label("back") + "  Esc" else label("preview") + "  Enter", detail, hasItem)
         button(ui.actionButton, label("actions") + "  Ctrl K", enabled = hasItem)
         button(ui.starButton, if (nav.favorite) "★" else "☆", nav.favorite, hasItem)
+        val opacity = ((1f - reveal.at(1f)) * 100).roundToInt()
+        if (opacity > 0) fill(body.x, body.y, body.right, body.bottom, (opacity shl 24) or 0x100d17)
+        if (!nav.modal) {
+            val hint = when {
+                ui.settings.contains(x, y) -> label("settings") + "  Ctrl+,"
+                ui.category.contains(x, y) -> label("categories") + "  F6"
+                ui.back.contains(x, y) -> label("back") + "  Esc"
+                ui.starButton.contains(x, y) -> label(if (nav.favorite) "unstar" else "star") + "  Ctrl+P"
+                else -> null
+            }
+            if (hint != null) setTooltipForNextFrame(Component.literal(hint), x, y)
+        }
     }
 
     private fun drawList(
@@ -102,13 +134,19 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
             }
             centeredText(font, fit(label(status), list.w - 12), list.centerX, list.centerY, muted)
         }
+        if (nav.item != null) {
+            val chosen = ui.row(nav.selected - nav.first)
+            val pos = selection.at(chosen.y.toFloat()).roundToInt()
+                .coerceIn(ui.row(0).y, ui.row(ui.rows - 1).y)
+            fill(chosen.x, pos, chosen.right, pos + chosen.h, 0x24ffffff)
+            fill(chosen.x, pos, chosen.x + 2, pos + chosen.h, accent)
+        }
         for (i in 0 until ui.rows) {
             val hit = nav.visible(i) ?: break
             val row = ui.row(i)
             val chosen = nav.first + i == nav.selected
-            if (chosen || row.contains(mouseX, mouseY)) {
-                fill(row.x, row.y, row.right, row.bottom, if (chosen) 0x24ffffff else 0x12ffffff)
-                if (chosen) fill(row.x, row.y, row.x + 2, row.bottom, accent)
+            if (!chosen && row.contains(mouseX, mouseY)) {
+                fill(row.x, row.y, row.right, row.bottom, 0x12ffffff)
             }
             val icon = Box(row.x + 6, row.centerY - 11, 22, 22)
             slot(icon)
@@ -127,7 +165,8 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         if (nav.hits.size > ui.rows) {
             val track = list.h - 22
             val size = maxOf(8, track * ui.rows / nav.hits.size)
-            val start = list.y + 19 + (track - size) * nav.first / (nav.hits.size - ui.rows)
+            val offset = scrollbar.at(nav.first.toFloat() / (nav.hits.size - ui.rows))
+            val start = list.y + 19 + ((track - size) * offset).roundToInt()
             fill(list.right - 4, start, list.right - 2, start + size, 0x88ffffff.toInt())
         }
     }
@@ -138,6 +177,10 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
             return
         }
         val (hit, stack, count) = preview
+        if (lastId != hit.id) {
+            lastId = hit.id
+            iconMotion = Motion(0f)
+        }
         val facts = buildList {
             add("ID" to hit.id)
             add(label("type") to label(if (hit.block) "block" else "item"))
@@ -155,8 +198,9 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
             val frame = Box(box.centerX - scale * 8 - 5, center - scale * 8 - 5, scale * 16 + 10, scale * 16 + 10)
             slot(frame)
             pose().pushMatrix()
-            pose().translate((frame.x + 5).toFloat(), (frame.y + 5).toFloat())
-            pose().scale(scale.toFloat())
+            val zoom = scale * (0.85f + 0.15f * iconMotion.at(1f))
+            pose().translate(frame.centerX - 8 * zoom, frame.centerY - 8 * zoom)
+            pose().scale(zoom)
             item(stack, 0, 0)
             pose().popMatrix()
         }

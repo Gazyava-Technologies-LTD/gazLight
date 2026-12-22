@@ -26,8 +26,11 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
     private var rows = 1
     private var query = ""
     private var index: ItemIndex? = null
+    private data class Location(val scope: Category, val id: String?, val preview: Boolean)
+    private val forward = ArrayDeque<Location>()
 
     fun update(source: ItemIndex?, text: String) {
+        if (query != text || index !== source) forward.clear()
         val keep = if (query == text) item?.id else null
         index = source
         query = text
@@ -59,6 +62,11 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
     fun visible(slot: Int) = if (slot in 0 until rows) hits.getOrNull(first + slot) else null
 
     fun choose(category: Category) {
+        forward.clear()
+        setCategory(category)
+    }
+
+    private fun setCategory(category: Category) {
         this.category = category
         layer = Layer.LIST
         update(index, query)
@@ -66,12 +74,14 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
 
     fun toggleFavorite() {
         val id = item?.id ?: return
+        forward.clear()
         if (!favorites.add(id)) favorites.remove(id)
         if (category == Category.FAVORITES) update(index, query)
     }
 
     fun show(target: Layer) {
         if ((target == Layer.PREVIEW || target == Layer.ACTIONS) && item == null) return
+        if (target == Layer.PREVIEW) forward.clear()
         if (modal) layer = parent
         parent = layer
         layer = target
@@ -86,10 +96,20 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
     fun back(): Boolean {
         when {
             modal -> layer = parent
-            layer == Layer.PREVIEW -> layer = Layer.LIST
-            category != Category.ALL -> choose(Category.ALL)
-            else -> return false
+            else -> {
+                if (layer == Layer.LIST && category == Category.ALL) return false
+                forward.addLast(Location(category, item?.id, layer == Layer.PREVIEW))
+                if (layer == Layer.PREVIEW) layer = Layer.LIST else setCategory(Category.ALL)
+            }
         }
         return true
+    }
+
+    fun forward() {
+        if (modal) return
+        val location = forward.removeLastOrNull() ?: return
+        setCategory(location.scope)
+        select(hits.indexOfFirst { it.id == location.id })
+        if (location.preview && item != null) layer = Layer.PREVIEW
     }
 }

@@ -29,6 +29,10 @@ internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, heigh
     verify { it.selectedItem?.id == "minecraft:deepslate_diamond_ore" }
     input.pressKey(Keys.KEY_UP)
     verify { it.selectedItem?.id == "minecraft:diamond" }
+    input.scroll(-1.0)
+    verify { it.selectedItem?.id == "minecraft:deepslate_diamond_ore" }
+    input.scroll(1.0)
+    verify { it.selectedItem?.id == "minecraft:diamond" }
     input.pressKey(Keys.KEY_PAGEDOWN)
     val target = computeOnClient<String, Exception> { (it.gui.screen() as SearchScreen).selectedItem!!.id }
     click(ui.previewButton)
@@ -44,6 +48,10 @@ internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, heigh
     input.pressKey(Keys.KEY_PAGEUP)
     click(ui.actionButton)
     verify { it.layer == Layer.ACTIONS }
+    input.typeChars("ignored")
+    verify { (it.focused as EditBox).value == "алмаз" }
+    waitTicks(4)
+    takeScreenshot("actions-$suffix")
     click(ui.option(3, 2))
     click(ui.category)
     verify { it.layer == Layer.CATEGORIES }
@@ -57,6 +65,8 @@ internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, heigh
     verify { it.category == Category.ALL && it.selectedItem?.id == "minecraft:diamond" }
     ctrl(Keys.KEY_COMMA)
     verify { it.layer == Layer.SETTINGS }
+    waitTicks(4)
+    takeScreenshot("settings-$suffix")
     input.pressKey(Keys.KEY_RETURN)
     input.pressKey(Keys.KEY_DOWN)
     input.pressKey(Keys.KEY_RETURN)
@@ -64,4 +74,21 @@ internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, heigh
     waitTicks(4)
     takeScreenshot("theme-$suffix")
     verify { (it.focused as EditBox).value == "алмаз" }
+    if (scale == 2) {
+        input.resizeWindow(640, 480)
+        waitTicks(4)
+        ctrl(Keys.KEY_COMMA)
+        input.pressKey(Keys.KEY_RETURN)
+        input.pressKey(Keys.KEY_ESCAPE)
+        waitTicks(5)
+        takeScreenshot("frost-small")
+        ctrl(Keys.KEY_COMMA)
+        input.pressKey(Keys.KEY_RETURN)
+        input.pressKey(Keys.KEY_ESCAPE)
+        ctrl(Keys.KEY_SPACE)
+        waitTicks(5)
+        verify { it.layer == Layer.PREVIEW }
+        takeScreenshot("blockglass-small")
+        input.pressKey(Keys.KEY_ESCAPE)
+    }
 }

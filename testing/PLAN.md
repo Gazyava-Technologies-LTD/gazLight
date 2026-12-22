@@ -1,8 +1,10 @@
 # Verification matrix
-## 0.1.0 regression commands
-- `.\gradlew.bat clean build` runs `ItemIndexTest` with Kotlin, JUnit and local classes only. Inspect `build/reports/tests/test/index.html`.
+## 0.1.0 and 0.2.0 regression commands
+- `.\gradlew.bat clean build` runs ItemIndexTest, NavigationTest and DisplayTest without Minecraft or Fabric. The display config test uses Gson 2.14.0, matching the game dependency. Inspect `build/reports/tests/test/index.html`.
 - `.\gradlew.bat runClientGameTest` requires a graphics session. The separate `gazlight_smoke` test mod verifies that gazLight loaded from a JAR. It checks title focus, input, Diamond, no hits, remapping, a disposable integrated world, iron, movement input, Alt+Space, switching the language with a live query and returning to play. Inspect `build/run/clientGameTest/screenshots/` before the next clean or game test.
 - `.\gradlew.bat runClient` starts the regular development client. Check the physical keyboard and mouse separately. In a disposable world open with G, type a movement key, release it, then press Esc. Expect immediate camera control and no movement. Rebind in Controls, restart and verify the new key. Check Alt+Space only if the OS forwards it.
+
+For 0.2.0 the same game test also checks the top-level options screen, keyboard and SDL mouse input in compact and expanded layouts, an empty favorite scope, and modal input isolation. Compare the 1024×640 captures at 1× and 2× and the 854×480 and 640×480 compact views. Check the inventory figure against the twelve diamonds placed by the test server. In chat the saved selection must cover the first of two identical Cyrillic words. The server opens a placed chest, keeps it open during one search and closes it during the next. The stale screen must never return.
 
 ## Full milestone matrix
 Use deterministic fixtures, fake clocks and seeded randomized JVM tests for domain logic. Run client smoke tests against the actual distribution. Report toolchain, hardware, sample size, commit and skipped checks. Keep sensitive data out of fixtures.

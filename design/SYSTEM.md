@@ -11,6 +11,8 @@ Alt+Space opens with a remappable fallback. Arrows navigate, Enter executes high
 ## Presentation
 At 500 logical units and above the 0.2.0 layout reserves 59% of the body for a live preview. Below that width a preview takes over the list. Both layouts share the same fixed header and footer and draw only the visible rows. Header buttons provide Back, category and settings. Ctrl+, opens settings. The item card shows the registry ID and type, plus stack limit, base durability where applicable and the main inventory count in a world. It omits unbound stack data at the title.
 
+0.2.0 has four built-in palettes on the same beveled layout. In settings, activate the theme row to cycle BlockGlass → Carbon → Native → Frost. Toggle animation or singleplayer pause on the other two rows. A local `config/gazlight.json` stores `theme` (GLASS, CARBON, NATIVE, FROST), `durationMs` (90–150, default 120), `reducedMotion` and `pauseSingleplayer` on clean shutdown. Invalid input uses defaults and leaves the original file alone. The field and hit targets stay stationary during transitions. Color tokens and geometry are built in. More extensive theme customization below remains future work.
+
 Animate opening, height, selection, preview, scope transition, scrolling and buttons over 90–150 ms. Motion is interruptible. Reduced motion skips transitions. Optional vanilla or custom sound sets with separate volume and error/confirm cues. Custom sounds disabled by default.
 JSON theme tokens cover colors, radius, font, opacity, blur, duration, density, padding, size, anchor, visible rows, icon size and preview width. Validate bounded values. Support Survival, Creative, Technical, PvP and Custom presets with explicit world overrides. Defer visual editor.
 ## HUD

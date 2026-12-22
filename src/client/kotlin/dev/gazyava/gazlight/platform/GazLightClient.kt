@@ -1,14 +1,17 @@
 package dev.gazyava.gazlight.platform
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gazyava.gazlight.persistence.DisplaySettings
 import dev.gazyava.gazlight.ui.Preferences
 import dev.gazyava.gazlight.ui.SearchScreen
 import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.AbstractWidget
@@ -19,11 +22,26 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.TitleScreen
 import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.client.gui.screens.options.OptionsScreen
+import org.slf4j.LoggerFactory
 
 class GazLightClient : ClientModInitializer {
-    private val preferences = Preferences()
+    private val settings = DisplaySettings(FabricLoader.getInstance().configDir.resolve("gazlight.json"))
+    private val log = LoggerFactory.getLogger("gazlight")
+    private val preferences = try {
+        settings.load()
+    } catch (error: Exception) {
+        log.warn("Cannot load gazLight display settings. Using defaults ({})", error.javaClass.simpleName)
+        Preferences()
+    }
 
     override fun onInitializeClient() {
+        ClientLifecycleEvents.CLIENT_STOPPING.register {
+            try {
+                settings.save(preferences)
+            } catch (error: Exception) {
+                log.warn("Cannot save gazLight display settings ({})", error.javaClass.simpleName)
+            }
+        }
         val mapping = KeyMappingHelper.registerKeyMapping(
             KeyMapping("key.gazlight.search", InputConstants.KEY_G, KeyMapping.Category.MISC)
         )
@@ -51,8 +69,13 @@ class GazLightClient : ClientModInitializer {
             }
         }
 
+        var connection = Minecraft.getInstance().connection
         var chordHeld = false
         ClientTickEvents.START_CLIENT_TICK.register { client ->
+            if (client.connection !== connection) {
+                connection = client.connection
+                preferences.favorites.clear()
+            }
             val current = client.gui.screen()
             val chord = client.hasAltDown() && InputConstants.isKeyDown(InputConstants.KEY_SPACE)
             var pressed = chord && !chordHeld
@@ -78,7 +101,10 @@ class GazLightClient : ClientModInitializer {
         val focus = parent?.focused as? AbstractWidget
         val draft = if (parent is ChatScreen && focus is EditBox) ChatDraft.capture(focus) else null
         val chest = parent as? ContainerScreen
-        val screen = SearchScreen(catalog::snapshot, catalog::icon, chest != null || parent is ChatScreen, preferences) {
+        val screen = SearchScreen(
+            catalog::snapshot, catalog::icon, catalog::inventoryCount,
+            chest != null || parent is ChatScreen, preferences
+        ) {
             val valid = client.player === player && client.level === level &&
                 (chest == null || player?.containerMenu === chest.menu)
             client.gui.setScreen(if (valid) parent else null)

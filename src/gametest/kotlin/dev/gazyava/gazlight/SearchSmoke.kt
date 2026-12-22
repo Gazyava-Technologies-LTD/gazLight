@@ -10,6 +10,9 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.client.gui.screens.options.OptionsScreen
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
 
 class SearchSmoke : FabricClientGameTest {
     private fun <T> ClientGameTestContext.onClient(action: (Minecraft) -> T): T =
@@ -48,10 +51,24 @@ class SearchSmoke : FabricClientGameTest {
         input.pressKey(InputConstants.KEY_H)
         waitForScreen(SearchScreen::class.java)
         input.pressKey(InputConstants.KEY_ESCAPE)
+        val options = onClient { OptionsScreen(title, it.options) }
+        setScreen { options }
+        input.pressKey(InputConstants.KEY_H)
+        waitForScreen(SearchScreen::class.java)
+        input.pressKey(InputConstants.KEY_ESCAPE)
+        onClient { check(it.gui.screen() === options) }
+        input.pressKey(InputConstants.KEY_ESCAPE)
+        waitForScreen(TitleScreen::class.java)
 
         worldBuilder().create().use { world ->
             world.connection.waitForChunksRender()
             waitForScreen(null)
+            world.server.runOnServer<Exception> {
+                check(it.playerList.players.single().inventory.add(ItemStack(Items.DIAMOND, 12)))
+            }
+            waitFor { client ->
+                client.player!!.inventory.nonEquipmentItems.any { it.item === Items.DIAMOND && it.count() == 12 }
+            }
             input.pressKey(InputConstants.KEY_H)
             waitForScreen(SearchScreen::class.java)
             input.typeChars("minecraft:iron_ingot")
@@ -77,18 +94,20 @@ class SearchSmoke : FabricClientGameTest {
             waitFor { reload.isDone && it.gui.overlay() == null }
             reload.get()
             waitFor { (it.gui.screen() as SearchScreen).selectedItem?.title == "Алмаз" }
+            // The test inventory triggers recipe and advancement toasts over the header.
+            onClient { it.gui.toastManager().clear() }
             input.resizeWindow(1024, 640)
             onClient {
                 it.options.guiScale().set(2)
                 it.resizeGui()
             }
-            waitTicks(2)
+            waitTicks(6)
             takeScreenshot("almaz-2x")
             onClient {
                 it.options.guiScale().set(1)
                 it.resizeGui()
             }
-            waitTicks(2)
+            waitTicks(6)
             takeScreenshot("almaz-1x")
             checkNavigation(1, 1024, 640)
             input.resizeWindow(854, 480)

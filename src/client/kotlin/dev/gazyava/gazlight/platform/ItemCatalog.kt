@@ -23,6 +23,11 @@ internal class ItemCatalog {
         return if (holder.areComponentsBound()) ItemStack(holder) else null
     }
 
+    fun inventoryCount(item: ItemStack): Int? =
+        Minecraft.getInstance().player?.inventory?.nonEquipmentItems?.sumOf { carried ->
+            if (carried.item === item.item) carried.count() else 0
+        }
+
     fun refresh(client: Minecraft, retry: Boolean = false) {
         val current = Language.getInstance()
         if (language === current && !(retry && snapshot.failed)) return

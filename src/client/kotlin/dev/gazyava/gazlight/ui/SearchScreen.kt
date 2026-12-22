@@ -18,6 +18,7 @@ internal fun Category.label() = label(name.lowercase())
 class SearchScreen internal constructor(
     private val snapshot: () -> ItemSnapshot,
     private val icon: (String) -> ItemStack?,
+    private val inventoryCount: (ItemStack) -> Int?,
     private val liveMenu: Boolean,
     private val preferences: Preferences,
     private val restore: () -> Unit
@@ -32,6 +33,7 @@ class SearchScreen internal constructor(
     val layer get() = nav.layer
     val category get() = nav.category
     private var copiedUntil = 0L
+    private val held = mutableSetOf<Int>()
 
     override fun init() {
         field.setMaxLength(128)
@@ -55,10 +57,10 @@ class SearchScreen internal constructor(
     }
 
     override fun setInitialFocus() = setInitialFocus(field)
-    override fun isPauseScreen() = !liveMenu && preferences.pause && minecraft.hasSingleplayerServer()
+    override fun isPauseScreen() = !liveMenu && preferences.pause && minecraft.singleplayerServer?.isPublished == false
 
     override fun onClose() {
-        if (!nav.back()) restore()
+        if (minecraft.gui.screen() === this && !nav.back()) restore()
     }
 
     override fun tick() {
@@ -125,18 +127,25 @@ class SearchScreen internal constructor(
     override fun keyPressed(event: KeyEvent): Boolean {
         val key = event.key()
         val ctrl = event.hasControlDownWithQuirk() || minecraft.hasControlDown()
+        val alt = event.hasAltDown() || minecraft.hasAltDown()
+        val single = event.isConfirmation() || event.isEscape() || key == Keys.KEY_F6 ||
+            (ctrl && key in listOf(Keys.KEY_P, Keys.KEY_K, Keys.KEY_COMMA, Keys.KEY_SPACE))
+        if (single && !held.add(key)) return true
         when {
             event.isEscape() -> onClose()
+            alt && key == Keys.KEY_LEFT -> nav.back()
+            alt && key == Keys.KEY_RIGHT -> nav.forward()
             key == Keys.KEY_UP -> move(-1)
             key == Keys.KEY_DOWN -> move(1)
-            key == Keys.KEY_RETURN || event.isConfirmation() && key != Keys.KEY_SPACE -> activate()
+            event.isConfirmation() -> activate()
             ctrl && key == Keys.KEY_K -> toggle(Layer.ACTIONS)
             ctrl && key == Keys.KEY_COMMA -> toggle(Layer.SETTINGS)
             key == Keys.KEY_F6 -> toggle(Layer.CATEGORIES)
             nav.modal -> return true
             ctrl && key == Keys.KEY_SPACE -> toggle(Layer.PREVIEW)
             ctrl && key == Keys.KEY_P -> nav.toggleFavorite()
-            ctrl && key == Keys.KEY_C && field.highlighted.isEmpty() -> nav.item?.let { copy(it.id) }
+            ctrl && key == Keys.KEY_C -> if (field.highlighted.isNotEmpty()) copy(field.highlighted)
+                else nav.item?.let { copy(it.id) }
             ctrl && key in Keys.KEY_1..Keys.KEY_9 -> {
                 val slot = key - Keys.KEY_1
                 if (nav.visible(slot) != null) {
@@ -151,6 +160,11 @@ class SearchScreen internal constructor(
             else -> return super.keyPressed(event)
         }
         return true
+    }
+
+    override fun keyReleased(event: KeyEvent): Boolean {
+        held.remove(event.key())
+        return super.keyReleased(event)
     }
 
     override fun charTyped(event: CharacterEvent) = nav.modal || super.charTyped(event)
@@ -169,11 +183,12 @@ class SearchScreen internal constructor(
             val count = menuLabels().size
             val index = (0 until count).firstOrNull { layout.option(count, it).contains(x, y) }
             if (left && index != null) activate(index)
-            else if (!layout.menu(count).contains(x, y)) nav.back()
+            else if (!layout.menu(count).contains(x, y) || y < layout.menu(count).y + 22) nav.back()
             return true
         }
         val slot = layout.rowAt(x, y)
-        if ((layout.expanded || layer == Layer.LIST) && slot != null && nav.visible(slot) != null) {
+        if ((left || event.button() == Keys.MOUSE_BUTTON_RIGHT) &&
+            (layout.expanded || layer == Layer.LIST) && slot != null && nav.visible(slot) != null) {
             nav.select(nav.first + slot)
             if (event.button() == Keys.MOUSE_BUTTON_RIGHT) nav.show(Layer.ACTIONS)
             else if (left && doubleClick) nav.show(Layer.PREVIEW)
@@ -209,11 +224,10 @@ class SearchScreen internal constructor(
 
     override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         val hit = nav.item
+        if (icons.size > layout.rows * 2) icons.clear()
         val preview = hit?.takeIf { layout.expanded || layer == Layer.PREVIEW }?.let {
             val item = stack(it)
-            val count = if (item == null) null else minecraft.player?.inventory?.nonEquipmentItems
-                ?.sumOf { carried -> if (carried.item === item.item) carried.count() else 0 }
-            Preview(it, item, count)
+            Preview(it, item, item?.let(inventoryCount))
         }
         painter.draw(g, layout, nav, state, preview, ::stack, mouseX, mouseY, System.nanoTime() < copiedUntil)
         super.extractRenderState(g, mouseX, mouseY, delta)

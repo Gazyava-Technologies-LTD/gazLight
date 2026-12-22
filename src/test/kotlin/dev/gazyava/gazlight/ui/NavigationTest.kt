@@ -43,6 +43,11 @@ class NavigationTest {
         assertTrue(nav.back())
         assertEquals(Category.ALL, nav.category)
         assertFalse(nav.back())
+        nav.forward()
+        nav.forward()
+        assertEquals(Category.BLOCKS, nav.category)
+        assertEquals(Layer.PREVIEW, nav.layer)
+        assertEquals(selected, nav.item)
     }
 
     @Test fun removedItemCannotRemainActionTarget() {

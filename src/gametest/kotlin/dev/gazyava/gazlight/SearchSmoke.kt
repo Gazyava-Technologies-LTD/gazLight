@@ -36,6 +36,7 @@ class SearchSmoke : FabricClientGameTest {
         input.pressKey(InputConstants.KEY_DOWN)
         onClient { check((it.gui.screen() as SearchScreen).selectedItem?.id != "minecraft:diamond") }
         input.typeChars("_impossible")
+        awaitResults()
         onClient { check((it.gui.screen() as SearchScreen).selectedItem == null) }
         takeScreenshot("empty")
         input.pressKey(InputConstants.KEY_ESCAPE)
@@ -75,12 +76,14 @@ class SearchSmoke : FabricClientGameTest {
             input.pressKey(InputConstants.KEY_H)
             waitForScreen(SearchScreen::class.java)
             input.typeChars("minecraft:iron_ingot")
+            awaitResults()
             onClient {
                 check((it.gui.screen() as SearchScreen).selectedItem?.id == "minecraft:iron_ingot")
                 check(!it.mouseHandler.isMouseGrabbed)
             }
             takeScreenshot("iron")
             onClient { it.gui.toastManager().clear() }
+            checkRapidEdits()
             checkFilters()
             checkDictionary()
             checkRanking()

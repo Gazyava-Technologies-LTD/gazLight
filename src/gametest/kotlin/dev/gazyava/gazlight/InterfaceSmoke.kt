@@ -57,12 +57,15 @@ internal fun ClientGameTestContext.checkNavigation(scale: Int, width: Int, heigh
     click(ui.category)
     verify { it.layer == Layer.CATEGORIES }
     click(ui.option(4, Category.FAVORITES.ordinal))
+    awaitResults()
     verify { it.category == Category.FAVORITES && it.selectedItem?.id == "minecraft:diamond" }
     ctrl(Keys.KEY_P)
+    awaitResults()
     verify { it.selectedItem == null && it.layer == Layer.LIST }
     input.pressKey(Keys.KEY_RETURN)
     verify { it.layer == Layer.LIST }
     input.pressKey(Keys.KEY_ESCAPE)
+    awaitResults()
     verify { it.category == Category.ALL && it.selectedItem?.id == "minecraft:diamond" }
     ctrl(Keys.KEY_COMMA)
     verify { it.layer == Layer.SETTINGS }

@@ -3,17 +3,20 @@ package dev.gazyava.gazlight.ui
 import dev.gazyava.gazlight.search.AliasAction
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemIndex
+import dev.gazyava.gazlight.search.ItemRequest
 import dev.gazyava.gazlight.search.ItemScope
 import dev.gazyava.gazlight.search.Route
 import dev.gazyava.gazlight.search.SearchContext
 import dev.gazyava.gazlight.search.SearchPage
+import dev.gazyava.gazlight.search.SearchRunner
 
 typealias Category = ItemScope
 enum class Layer { LIST, PREVIEW, ACTIONS, CATEGORIES, SETTINGS, WEIGHTS }
 
 class SearchNavigation(
     private val favorites: MutableSet<String>,
-    private val context: () -> SearchContext = { SearchContext() }
+    private val context: () -> SearchContext = { SearchContext() },
+    private val runner: SearchRunner = SearchRunner { request, publish -> publish(request.evaluate()) }
 ) {
     var category = Category.ALL
         private set
@@ -23,6 +26,12 @@ class SearchNavigation(
         private set
     var page: SearchPage? = null
         private set
+    var pending = false
+        private set
+    var startedNanos = 0L
+        private set
+    private var requestId = 0L
+    private var restoreId: String? = null
     var selected = 0
         private set
     var first = 0
@@ -43,18 +52,40 @@ class SearchNavigation(
     private data class Location(val scope: Category, val id: String?, val preview: Boolean)
     private val forward = ArrayDeque<Location>()
 
-    fun update(source: ItemIndex?, text: String) {
+    fun update(source: ItemIndex?, text: String) = load(source, text, null)
+
+    private fun load(source: ItemIndex?, text: String, location: Location?) {
+        val request = ++requestId
+        startedNanos = System.nanoTime()
         if (query != text || index !== source) forward.clear()
-        val keep = if (query == text) item?.id else null
+        val keep = location?.id ?: if (query == text) item?.id ?: restoreId else null
+        restoreId = keep
         index = source
         query = text
-        page = source?.search(text, context().copy(scope = category, pins = favorites.toSet()), limit = 4096)
-        hits = page?.results.orEmpty().map { it.hit }
-        if (hits.isEmpty() || (keep != null && hits.none { it.id == keep })) {
+        page = null
+        hits = emptyList()
+        pending = source != null
+        if (keep == null) {
             if (layer == Layer.PREVIEW || layer == Layer.ACTIONS) layer = Layer.LIST
             parent = Layer.LIST
+            select(0)
         }
-        select(if (keep == null) 0 else hits.indexOfFirst { it.id == keep })
+        if (source == null) return
+        val captured = context().copy(scope = category, pins = favorites.toSet())
+        runner.request(ItemRequest(source, text, captured)) { result ->
+            if (request != requestId) return@request
+            page = result
+            pending = false
+            restoreId = null
+            hits = result.results.map { it.hit }
+            val position = if (keep == null) -1 else hits.indexOfFirst { it.id == keep }
+            if (position < 0 && keep != null) {
+                if (layer == Layer.PREVIEW || layer == Layer.ACTIONS) layer = Layer.LIST
+                parent = Layer.LIST
+            }
+            select(position)
+            if (position >= 0 && location?.preview == true && layer == Layer.LIST) layer = Layer.PREVIEW
+        }
     }
 
     fun resize(visible: Int) {
@@ -124,8 +155,8 @@ class SearchNavigation(
     fun forward() {
         if (modal) return
         val location = forward.removeLastOrNull() ?: return
-        setCategory(location.scope)
-        select(hits.indexOfFirst { it.id == location.id })
-        if (location.preview && item != null) layer = Layer.PREVIEW
+        category = location.scope
+        layer = Layer.LIST
+        load(index, query, location)
     }
 }

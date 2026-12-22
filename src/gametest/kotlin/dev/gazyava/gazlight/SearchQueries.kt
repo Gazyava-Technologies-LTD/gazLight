@@ -3,6 +3,7 @@ package dev.gazyava.gazlight
 import com.mojang.blaze3d.platform.InputConstants as Keys
 import dev.gazyava.gazlight.search.MatchKind
 import dev.gazyava.gazlight.search.Proposal
+import dev.gazyava.gazlight.search.RankTrace
 import dev.gazyava.gazlight.search.SearchIssue
 import dev.gazyava.gazlight.ui.Layer
 import dev.gazyava.gazlight.ui.SearchScreen
@@ -12,6 +13,28 @@ import net.minecraft.client.gui.components.EditBox
 internal fun ClientGameTestContext.enterQuery(text: String) {
     runOnClient<Exception> { (it.gui.screen()!!.focused as EditBox).value = "" }
     input.typeChars(text)
+    awaitResults()
+}
+
+internal fun ClientGameTestContext.awaitResults() {
+    waitFor { !(it.gui.screen() as SearchScreen).searchPending }
+}
+
+internal fun ClientGameTestContext.checkRapidEdits() {
+    runOnClient<Exception> {
+        val screen = it.gui.screen() as SearchScreen
+        val field = screen.focused as EditBox
+        repeat(40) { n -> field.value = if (n % 2 == 0) "d" else "type:block" }
+        field.value = "minecraft:iron_ingot"
+        check(screen.searchPending && screen.selectedItem == null && screen.selectedTrace == null)
+    }
+    awaitResults()
+    waitTicks(4)
+    runOnClient<Exception> {
+        val screen = it.gui.screen() as SearchScreen
+        check(screen.selectedItem?.id == "minecraft:iron_ingot")
+        check(screen.engineNanos > 0)
+    }
 }
 
 internal fun ClientGameTestContext.checkLanguages(label: String) {
@@ -96,8 +119,11 @@ internal fun ClientGameTestContext.checkDictionary() {
 }
 
 internal fun ClientGameTestContext.checkRanking() {
-    fun trace() = computeOnClient<dev.gazyava.gazlight.search.RankTrace, Exception> {
-        requireNotNull((it.gui.screen() as SearchScreen).selectedTrace)
+    fun trace(): RankTrace {
+        awaitResults()
+        return computeOnClient<RankTrace, Exception> {
+            requireNotNull((it.gui.screen() as SearchScreen).selectedTrace)
+        }
     }
     val keys = input
     enterQuery("! фдьфя")

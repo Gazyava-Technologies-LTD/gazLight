@@ -2,6 +2,7 @@ package dev.gazyava.gazlight.ui
 
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemIndex
+import dev.gazyava.gazlight.search.SearchRunner
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -59,6 +60,34 @@ class NavigationTest {
         nav.show(Layer.PREVIEW)
         assertEquals(Layer.LIST, nav.layer)
         assertEquals(0, nav.first)
+    }
+
+    @Test fun latePagesCannotRestoreAnActionOrOverrideTheCurrentSelection() {
+        val completions = mutableListOf<() -> Unit>()
+        val delayed = SearchNavigation(mutableSetOf(), runner = SearchRunner { request, publish ->
+            completions.add { publish(request.evaluate()) }
+        })
+        delayed.update(index, "")
+        completions.removeFirst().invoke()
+        delayed.select(4)
+        val selected = delayed.item
+        delayed.show(Layer.PREVIEW)
+        delayed.update(null, "")
+        delayed.update(index, "")
+        assertTrue(delayed.pending)
+        assertNull(delayed.item)
+        completions.removeFirst().invoke()
+        assertEquals(selected, delayed.item)
+        assertEquals(Layer.PREVIEW, delayed.layer)
+        delayed.update(index, "example:item_7")
+        delayed.show(Layer.ACTIONS)
+        assertEquals(Layer.LIST, delayed.layer)
+        assertNull(delayed.trace)
+        delayed.update(index, "example:item_33")
+        completions.removeLast().invoke()
+        completions.removeFirst().invoke()
+        assertEquals("example:item_33", delayed.item?.id)
+        assertFalse(delayed.pending)
     }
 
     @Test fun resizeAndLanguageChangeKeepStableSelection() {

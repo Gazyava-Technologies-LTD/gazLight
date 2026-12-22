@@ -35,7 +35,9 @@ class GazLightClient : ClientModInitializer {
     }
 
     override fun onInitializeClient() {
+        val search = ClientSearch(Minecraft.getInstance())
         ClientLifecycleEvents.CLIENT_STOPPING.register {
+            search.close()
             try {
                 settings.save(preferences)
             } catch (error: Exception) {
@@ -45,7 +47,7 @@ class GazLightClient : ClientModInitializer {
         val mapping = KeyMappingHelper.registerKeyMapping(
             KeyMapping("key.gazlight.search", InputConstants.KEY_G, KeyMapping.Category.MISC)
         )
-        val catalog = ItemCatalog()
+        val catalog = ItemCatalog(search)
         catalog.register()
         var pending: Screen? = null
         ScreenEvents.AFTER_INIT.register { client, screen, _, _ ->
@@ -72,11 +74,13 @@ class GazLightClient : ClientModInitializer {
 
         var connection = Minecraft.getInstance().connection
         var level = Minecraft.getInstance().level
+        var player = Minecraft.getInstance().player
         var chordHeld = false
         ClientTickEvents.START_CLIENT_TICK.register { client ->
-            if (client.connection !== connection || client.level !== level) {
+            if (client.connection !== connection || client.level !== level || client.player !== player) {
                 connection = client.connection
                 level = client.level
+                player = client.player
                 preferences.resetSession()
                 catalog.invalidate(newSession = true)
             }
@@ -92,14 +96,14 @@ class GazLightClient : ClientModInitializer {
                 if (current is ContainerScreen && (current.menu !== client.player?.containerMenu ||
                         !current.menu.carried.isEmpty || current.isDragging)) return@register
                 catalog.refresh(client, retry = true)
-                open(client, current, catalog)
+                open(client, current, catalog, search)
             } else if (client.gui.overlay() == null && (current is SearchScreen || current is TitleScreen || level != null)) {
                 catalog.refresh(client)
             }
         }
     }
 
-    private fun open(client: Minecraft, parent: Screen?, catalog: ItemCatalog) {
+    private fun open(client: Minecraft, parent: Screen?, catalog: ItemCatalog, search: ClientSearch) {
         val player = client.player
         val level = client.level
         val focus = parent?.focused as? AbstractWidget
@@ -107,7 +111,8 @@ class GazLightClient : ClientModInitializer {
         val chest = parent as? ContainerScreen
         val screen = SearchScreen(
             catalog::snapshot, catalog::icon, catalog::inventoryCount,
-            chest != null || parent is ChatScreen, preferences, { catalog.context(client, preferences) }
+            chest != null || parent is ChatScreen, preferences, { catalog.context(client, preferences) },
+            search, search::dismiss
         ) {
             val valid = client.player === player && client.level === level &&
                 (chest == null || player?.containerMenu === chest.menu)

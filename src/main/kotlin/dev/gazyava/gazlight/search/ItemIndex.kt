@@ -8,8 +8,10 @@ data class ItemHit(
     val translations: List<String> = emptyList(), val facts: ItemFacts? = null
 )
 
-data class ItemSnapshot(val index: ItemIndex? = null, val failed: Boolean = false)
-data class SearchPage(val query: Query, val results: List<RankedItem> = emptyList(), val total: Int = results.size)
+data class ItemSnapshot(val index: ItemIndex? = null, val failed: Boolean = false, val rebuilding: Boolean = false)
+data class SearchPage(
+    val query: Query, val results: List<RankedItem> = emptyList(), val total: Int = results.size, val engineNanos: Long = 0
+)
 
 class ItemIndex(items: List<ItemHit>, private val dictionary: IntentDictionary = IntentDictionary.bundled) {
     private val entries = items.sortedBy { it.id }
@@ -53,8 +55,9 @@ class ItemIndex(items: List<ItemHit>, private val dictionary: IntentDictionary =
             match.ids.andNot(seen)
             seen.or(match.ids)
             var id = match.ids.nextSetBit(0)
+            var checked = 0
             while (id >= 0) {
-                if (id % 256 == 0) checkSearchActive()
+                if (checked++ and 255 == 0) checkSearchActive()
                 val hit = entries[id]
                 if (context.permits(hit) && query.filters.all { it.accepts(hit) }) {
                     total++

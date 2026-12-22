@@ -170,7 +170,7 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         if (nav.item == null) {
             val status = when {
                 state.failed -> "failed"
-                state.index == null -> "loading"
+                state.index == null || state.rebuilding || nav.pending -> "loading"
                 else -> "empty"
             }
             centeredText(font, fit(label(status), list.w - 12), list.centerX, list.centerY, muted)

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants as Keys
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemSnapshot
 import dev.gazyava.gazlight.search.SearchContext
+import dev.gazyava.gazlight.search.SearchRunner
 import dev.gazyava.gazlight.search.Weights
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.EditBox
@@ -24,9 +25,11 @@ class SearchScreen internal constructor(
     private val liveMenu: Boolean,
     private val preferences: Preferences,
     context: () -> SearchContext,
+    runner: SearchRunner,
+    private val cancel: () -> Unit,
     private val restore: () -> Unit
 ) : Screen(Component.translatable("gazlight.search")) {
-    private val nav = SearchNavigation(preferences.favorites, context)
+    private val nav = SearchNavigation(preferences.favorites, context, runner)
     private val field = EditBox(font, title)
     private var state = ItemSnapshot()
     private val icons = mutableMapOf<String, ItemStack>()
@@ -36,6 +39,12 @@ class SearchScreen internal constructor(
     val searchIssue get() = nav.page?.query?.issue
     val selectedProposal get() = nav.proposal
     val selectedTrace get() = nav.trace
+    val searchPending get() = nav.pending || state.rebuilding || state.index == null && !state.failed
+    val engineNanos get() = nav.page?.engineNanos ?: 0L
+    var visibleNanos = 0L
+        private set
+    private var lastDrawn = 0L
+    private val index get() = state.index.takeUnless { state.rebuilding }
     val layer get() = nav.layer
     val category get() = nav.category
     private var copiedUntil = 0L
@@ -47,7 +56,7 @@ class SearchScreen internal constructor(
         field.setCanLoseFocus(false)
         field.setTextColor(0xfffff5ed.toInt())
         field.setHint(title)
-        field.setResponder { nav.update(state.index, it) }
+        field.setResponder { nav.update(index, it) }
         addRenderableWidget(field)
         repositionElements()
         tick()
@@ -69,12 +78,17 @@ class SearchScreen internal constructor(
         if (minecraft.gui.screen() === this && !nav.back()) restore()
     }
 
+    override fun removed() {
+        cancel()
+        super.removed()
+    }
+
     override fun tick() {
         val updated = snapshot()
         if (state !== updated) {
             state = updated
             icons.clear()
-            nav.update(state.index, field.value)
+            nav.update(index, field.value)
         }
     }
 
@@ -107,7 +121,7 @@ class SearchScreen internal constructor(
 
     private fun changeWeight(option: Int, delta: Int) {
         preferences.weights = if (option == 5) Weights() else preferences.weights.adjust(option, delta)
-        nav.update(state.index, field.value)
+        nav.update(index, field.value)
     }
 
     private fun menuLabels(): List<String> = when (layer) {
@@ -147,7 +161,7 @@ class SearchScreen internal constructor(
                 2 -> preferences.pause = !preferences.pause
                 3 -> {
                     preferences.personalization = !preferences.personalization
-                    nav.update(state.index, field.value)
+                    nav.update(index, field.value)
                 }
                 4 -> preferences.developer = !preferences.developer
                 5 -> nav.show(Layer.WEIGHTS)
@@ -267,7 +281,7 @@ class SearchScreen internal constructor(
             nav.page?.query?.issue != null -> nav.page!!.query.feedback().first()
             nav.item != null -> nav.item!!.title
             state.failed -> label("failed")
-            else -> label(if (state.index == null) "loading" else "empty")
+            else -> label(if (searchPending) "loading" else "empty")
         }
         return title.copy().append(" " + description)
     }
@@ -287,5 +301,9 @@ class SearchScreen internal constructor(
         painter.draw(g, layout, nav, state, preview, ::stack, mouseX, mouseY, System.nanoTime() < copiedUntil)
         super.extractRenderState(g, mouseX, mouseY, delta)
         if (nav.modal) painter.menu(g, layout, nav, menuLabels(), mouseX, mouseY)
+        if (nav.page != null && lastDrawn != nav.startedNanos) {
+            lastDrawn = nav.startedNanos
+            visibleNanos = System.nanoTime() - lastDrawn
+        }
     }
 }

@@ -21,7 +21,10 @@ private class Ids {
     }
 
     inline fun each(visit: (Int) -> Unit) {
-        for (i in 0 until size) visit(data[i])
+        for (i in 0 until size) {
+            if (i and 1023 == 1023) checkSearchActive()
+            visit(data[i])
+        }
     }
 
     fun includeIn(result: BitSet) = each { result.set(it) }
@@ -102,7 +105,9 @@ internal class Postings(private val items: List<ItemHit>) {
             val candidates = if (parts.isEmpty()) BitSet().apply { set(0, items.size) }
                 else matching(parts, MatchKind.SUBSTRING)
             var i = candidates.nextSetBit(0)
+            var checked = 0
             while (i >= 0) {
+                if (checked++ and 255 == 0) checkSearchActive()
                 val hit = items[i]
                 if (query !in hit.id && query !in normalize(hit.title) &&
                     hit.translations.none { query in normalize(it) }) candidates.clear(i)
@@ -157,12 +162,16 @@ internal class Postings(private val items: List<ItemHit>) {
                     val start = vocabulary.binarySearch(part)
                     var i = if (start >= 0) start else -start - 1
                     while (i < vocabulary.size && vocabulary[i].startsWith(part)) {
+                        if (i and 1023 == 0) checkSearchActive()
                         words.getValue(vocabulary[i++]).includeIn(ids)
                     }
                 }
                 MatchKind.SUBSTRING -> {
                     if (part.length == 1) {
-                        for (word in vocabulary) if (part in word) words.getValue(word).includeIn(ids)
+                        for ((index, word) in vocabulary.withIndex()) {
+                            if (index and 1023 == 0) checkSearchActive()
+                            if (part in word) words.getValue(word).includeIn(ids)
+                        }
                     } else {
                         var rarest: Ids? = null
                         for (i in 1 until part.length) {

@@ -2,7 +2,6 @@ package dev.gazyava.gazlight.platform
 
 import dev.gazyava.gazlight.search.ItemFacts
 import dev.gazyava.gazlight.search.ItemHit
-import dev.gazyava.gazlight.search.ItemIndex
 import dev.gazyava.gazlight.search.ItemSnapshot
 import dev.gazyava.gazlight.search.SearchContext
 import dev.gazyava.gazlight.ui.Preferences
@@ -27,12 +26,12 @@ import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.slf4j.LoggerFactory
-import java.util.concurrent.CompletableFuture
 
-internal class ItemCatalog {
+internal class ItemCatalog(private val search: ClientSearch) {
     private var language: Language? = null
     private var translations = emptyList<Language>()
-    private var generation = 0L
+    private class Capture(val iterator: Iterator<Item>, val items: MutableList<ItemHit> = ArrayList())
+    private var capture: Capture? = null
     var snapshot = ItemSnapshot()
         private set
 
@@ -63,8 +62,9 @@ internal class ItemCatalog {
 
     fun invalidate(newSession: Boolean = false) {
         language = null
-        generation++
-        if (newSession) snapshot = ItemSnapshot()
+        capture = null
+        search.invalidate(newSession)
+        snapshot = if (newSession) ItemSnapshot(rebuilding = true) else snapshot.copy(rebuilding = true)
     }
 
     private fun facts(item: Item): ItemFacts? {
@@ -118,35 +118,45 @@ internal class ItemCatalog {
 
     fun refresh(client: Minecraft, retry: Boolean = false) {
         val current = Language.getInstance()
-        if (language === current && !(retry && snapshot.failed)) return
-        val revision = ++generation
-        language = current
-        snapshot = snapshot.copy(failed = false)
-
-        val items = try {
-            val registry = BuiltInRegistries.ITEM
-            registry.filter { it !== Items.AIR }.map { item ->
-                val id = registry.getKey(item)
+        if (language !== current || retry && snapshot.failed) {
+            search.invalidate(false)
+            language = current
+            snapshot = snapshot.copy(failed = false, rebuilding = true)
+            capture = Capture(BuiltInRegistries.ITEM.iterator())
+        }
+        val batch = capture ?: return
+        try {
+            // Bound game access per tick. The time check is cooperative, not a hard frame-time guarantee.
+            val until = System.nanoTime() + 2_000_000L
+            var read = 0
+            while (batch.iterator.hasNext() && read < 256) {
+                if (read > 0 && read % 16 == 0 && System.nanoTime() >= until) return
+                val item = batch.iterator.next()
+                read++
+                if (item === Items.AIR) continue
+                val id = BuiltInRegistries.ITEM.getKey(item)
                 val key = item.descriptionId
                 val title = current.getOrDefault(key, id.path)
                 val aliases = translations.mapNotNull { it.getOrDefault(key, "").takeIf { s -> s.isNotBlank() && s != title } }
-                ItemHit(id.toString(), title, item is BlockItem, aliases, if (client.level != null) facts(item) else null)
+                batch.items.add(ItemHit(id.toString(), title, item is BlockItem, aliases, if (client.level != null) facts(item) else null))
             }
+            if (batch.iterator.hasNext()) return
         } catch (failure: RuntimeException) {
+            capture = null
             failed(failure)
             return
         }
-        // Only immutable strings cross the thread boundary. Never publish a superseded translation.
-        CompletableFuture.supplyAsync { ItemIndex(items) }.whenCompleteAsync({ result, failure ->
-            if (revision == generation && current === Language.getInstance()) {
-                if (failure == null) snapshot = ItemSnapshot(result)
-                else failed(failure.cause ?: failure)
+        capture = null
+        // Transfer ownership of the finished value snapshot. No game objects reach the worker.
+        search.build(batch.items) { result ->
+            if (current === Language.getInstance()) {
+                result.fold({ snapshot = ItemSnapshot(it) }, ::failed)
             }
-        }, client)
+        }
     }
 
     private fun failed(failure: Throwable) {
-        snapshot = snapshot.copy(failed = true)
+        snapshot = snapshot.copy(failed = true, rebuilding = false)
         LoggerFactory.getLogger("gazlight").error("Item index failed: {}", failure.javaClass.simpleName)
     }
 }

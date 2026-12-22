@@ -71,11 +71,14 @@ class GazLightClient : ClientModInitializer {
         }
 
         var connection = Minecraft.getInstance().connection
+        var level = Minecraft.getInstance().level
         var chordHeld = false
         ClientTickEvents.START_CLIENT_TICK.register { client ->
-            if (client.connection !== connection) {
+            if (client.connection !== connection || client.level !== level) {
                 connection = client.connection
+                level = client.level
                 preferences.favorites.clear()
+                catalog.invalidate(newSession = true)
             }
             val current = client.gui.screen()
             val chord = client.hasAltDown() && InputConstants.isKeyDown(InputConstants.KEY_SPACE)
@@ -90,7 +93,7 @@ class GazLightClient : ClientModInitializer {
                         !current.menu.carried.isEmpty || current.isDragging)) return@register
                 catalog.refresh(client, retry = true)
                 open(client, current, catalog)
-            } else if (current is SearchScreen) {
+            } else if (client.gui.overlay() == null && (current is SearchScreen || current is TitleScreen || level != null)) {
                 catalog.refresh(client)
             }
         }

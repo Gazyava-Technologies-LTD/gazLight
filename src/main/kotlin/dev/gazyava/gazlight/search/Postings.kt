@@ -44,7 +44,9 @@ internal class Postings(private val items: List<ItemHit>) {
         for ((ordinal, item) in items.withIndex()) {
             if (ordinal % 256 == 0) checkSearchActive()
             require(ordinal == 0 || items[ordinal - 1].id != item.id) { "Duplicate registry ID" }
-            val path = item.id.substringAfter(':').replace('_', ' ')
+            val rawPath = item.id.substringAfter(':')
+            val path = rawPath.replace('_', ' ')
+            if (path != rawPath) names.getOrPut(rawPath) { Ids() }.add(ordinal)
             words.getOrPut(item.id.substringBefore(':')) { Ids() }.add(ordinal)
             val labels = linkedSetOf(path, normalize(item.title))
             for (name in item.translations) labels.add(normalize(name))

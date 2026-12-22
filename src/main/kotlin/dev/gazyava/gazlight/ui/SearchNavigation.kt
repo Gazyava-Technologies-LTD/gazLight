@@ -2,8 +2,11 @@ package dev.gazyava.gazlight.ui
 
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemIndex
+import dev.gazyava.gazlight.search.ItemScope
+import dev.gazyava.gazlight.search.SearchContext
+import dev.gazyava.gazlight.search.SearchPage
 
-enum class Category { ALL, BLOCKS, ITEMS, FAVORITES }
+typealias Category = ItemScope
 enum class Layer { LIST, PREVIEW, ACTIONS, CATEGORIES, SETTINGS }
 
 class SearchNavigation(private val favorites: MutableSet<String>) {
@@ -12,6 +15,8 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
     var layer = Layer.LIST
         private set
     var hits = emptyList<ItemHit>()
+        private set
+    var page: SearchPage? = null
         private set
     var selected = 0
         private set
@@ -34,14 +39,8 @@ class SearchNavigation(private val favorites: MutableSet<String>) {
         val keep = if (query == text) item?.id else null
         index = source
         query = text
-        hits = source?.filter(text).orEmpty().filter {
-            when (category) {
-                Category.ALL -> true
-                Category.BLOCKS -> it.block
-                Category.ITEMS -> !it.block
-                Category.FAVORITES -> it.id in favorites
-            }
-        }
+        page = source?.search(text, SearchContext(category, favorites), limit = 4096)
+        hits = page?.results.orEmpty().map { it.hit }
         if (hits.isEmpty() || (keep != null && hits.none { it.id == keep })) {
             if (layer == Layer.PREVIEW || layer == Layer.ACTIONS) layer = Layer.LIST
             parent = Layer.LIST

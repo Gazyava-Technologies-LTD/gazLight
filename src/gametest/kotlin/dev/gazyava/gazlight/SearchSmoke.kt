@@ -1,6 +1,7 @@
 package dev.gazyava.gazlight
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gazyava.gazlight.search.SearchIssue
 import dev.gazyava.gazlight.ui.SearchScreen
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
@@ -30,6 +31,7 @@ class SearchSmoke : FabricClientGameTest {
         input.typeChars("diamond")
         waitFor { (it.gui.screen() as SearchScreen).selectedItem?.id == "minecraft:diamond" }
         takeScreenshot("diamond")
+        checkIssue("damage:>6", SearchIssue.WORLD)
         checkLanguages("Diamond")
         input.pressKey(InputConstants.KEY_DOWN)
         onClient { check((it.gui.screen() as SearchScreen).selectedItem?.id != "minecraft:diamond") }
@@ -78,6 +80,7 @@ class SearchSmoke : FabricClientGameTest {
                 check(!it.mouseHandler.isMouseGrabbed)
             }
             takeScreenshot("iron")
+            checkFilters()
             input.pressKey(InputConstants.KEY_W)
             onClient { check(!it.options.keyUp.isDown) }
             input.pressKey(InputConstants.KEY_ESCAPE)

@@ -1,5 +1,6 @@
 package dev.gazyava.gazlight
 
+import dev.gazyava.gazlight.search.SearchIssue
 import dev.gazyava.gazlight.ui.SearchScreen
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.gui.components.EditBox
@@ -19,4 +20,32 @@ internal fun ClientGameTestContext.checkLanguages(label: String) {
             check((screen.focused as EditBox).value == query)
         }
     }
+}
+
+internal fun ClientGameTestContext.checkIssue(text: String, expected: SearchIssue) {
+    enterQuery(text)
+    waitFor { (it.gui.screen() as SearchScreen).searchIssue == expected }
+    runOnClient<Exception> { check((it.gui.screen() as SearchScreen).selectedItem == null) }
+}
+
+internal fun ClientGameTestContext.checkFilters() {
+    for ((query, id) in listOf(
+        "type:sword damage:>6 diamond" to "diamond_sword",
+        "diamond_sword enchantable:true durability:>=1500" to "diamond_sword",
+        "food:>4 stack:64 bread" to "bread",
+        "light:>=14 type:block glowstone" to "glowstone",
+        "mod:minecraft oak_log tag:\"minecraft:logs\"" to "oak_log",
+        "rarity:common iron_ingot" to "iron_ingot"
+    )) {
+        enterQuery(query)
+        runOnClient<Exception> {
+            val screen = it.gui.screen() as SearchScreen
+            check(screen.selectedItem?.id == "minecraft:$id") {
+                "$query expected $id, got ${screen.selectedItem?.id}, issue=${screen.searchIssue}"
+            }
+        }
+    }
+    checkIssue("stack:>64 stack:<=64", SearchIssue.CONFLICT)
+    checkIssue("tag:\"minecraft:logs", SearchIssue.QUOTE)
+    checkIssue("/give @s minecraft:diamond", SearchIssue.UNAVAILABLE)
 }

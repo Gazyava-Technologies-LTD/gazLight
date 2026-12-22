@@ -3,6 +3,7 @@ package dev.gazyava.gazlight.ui
 import com.mojang.blaze3d.platform.InputConstants as Keys
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemSnapshot
+import dev.gazyava.gazlight.search.Route
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
@@ -30,6 +31,7 @@ class SearchScreen internal constructor(
     private val painter = PanelPainter(font, preferences)
     private lateinit var layout: PanelLayout
     val selectedItem: ItemHit? get() = nav.item
+    val searchIssue get() = nav.page?.query?.issue
     val layer get() = nav.layer
     val category get() = nav.category
     private var copiedUntil = 0L
@@ -95,7 +97,7 @@ class SearchScreen internal constructor(
 
     private fun activate(option: Int = nav.option) {
         when (layer) {
-            Layer.LIST -> nav.show(Layer.PREVIEW)
+            Layer.LIST -> nav.show(if (nav.page?.query?.route == Route.ACTIONS) Layer.ACTIONS else Layer.PREVIEW)
             Layer.PREVIEW -> nav.show(Layer.ACTIONS)
             Layer.CATEGORIES -> nav.choose(Category.entries[option])
             Layer.ACTIONS -> {
@@ -210,6 +212,7 @@ class SearchScreen internal constructor(
     override fun getNarrationMessage(): Component {
         val description = when {
             nav.modal -> menuLabels()[nav.option]
+            nav.page?.query?.issue != null -> nav.page!!.query.feedback().first()
             nav.item != null -> nav.item!!.title
             state.failed -> label("failed")
             else -> label(if (state.index == null) "loading" else "empty")

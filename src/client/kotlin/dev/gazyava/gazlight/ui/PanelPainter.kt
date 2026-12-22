@@ -2,6 +2,8 @@ package dev.gazyava.gazlight.ui
 
 import dev.gazyava.gazlight.search.ItemHit
 import dev.gazyava.gazlight.search.ItemSnapshot
+import dev.gazyava.gazlight.search.Query
+import dev.gazyava.gazlight.search.Route
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component
@@ -92,9 +94,18 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         fill(body.x, body.y, body.right, body.y + 1, LINE)
         fill(body.x, body.bottom, body.right, body.bottom + 1, LINE)
         val detail = nav.layer == Layer.PREVIEW
-        if (!detail || ui.expanded) drawList(g, ui, nav, snapshot, stack)
-        if (ui.expanded) fill(ui.list.right, body.y, ui.list.right + 1, body.bottom, LINE)
-        if (ui.expanded || detail) drawPreview(g, ui.preview, preview)
+        val query = nav.page?.query
+        if (query != null && (query.issue != null || query.route == Route.HELP)) {
+            val lines = query.feedback()
+            val start = body.centerY - lines.size * 8
+            for ((i, line) in lines.withIndex()) {
+                centeredText(font, fit(line, body.w - 24), body.centerX, start + i * 16, if (i == 0) accent else text)
+            }
+        } else {
+            if (!detail || ui.expanded) drawList(g, ui, nav, snapshot, stack)
+            if (ui.expanded) fill(ui.list.right, body.y, ui.list.right + 1, body.bottom, LINE)
+            if (ui.expanded || detail) drawPreview(g, ui.preview, preview, query)
+        }
         val brand = if (copied) label("copied") else "gazLight"
         if (ui.previewButton.x - ui.controls.x >= font.width(brand) + 10) {
             text(font, brand, ui.controls.x + 4, ui.controls.centerY - 4, if (copied) accent else muted)
@@ -123,7 +134,12 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
     ) = with(g) {
         val list = ui.list
         val count = if (nav.item == null) "0" else "${nav.selected + 1} / ${nav.hits.size}"
-        val head = label(if (state.failed) "failed" else "results")
+        val head = when {
+            state.failed -> label("failed")
+            nav.page?.query?.route == Route.ACTIONS -> label("actionHint")
+            nav.page?.query?.route == Route.ITEMS -> label("itemsHint")
+            else -> label("results")
+        }
         text(font, fit(head, list.w - font.width(count) - 30), list.x + 12, list.y + 6, muted)
         text(font, count, list.right - 12 - font.width(count), list.y + 6, muted)
         if (nav.item == null) {
@@ -171,7 +187,7 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         }
     }
 
-    private fun drawPreview(g: GuiGraphicsExtractor, box: Box, preview: Preview?): Unit = with(g) {
+    private fun drawPreview(g: GuiGraphicsExtractor, box: Box, preview: Preview?, query: Query?): Unit = with(g) {
         if (preview == null) {
             centeredText(font, label("select"), box.centerX, box.centerY - 4, muted)
             return
@@ -183,13 +199,14 @@ internal class PanelPainter(private val font: Font, private val preferences: Pre
         }
         val facts = buildList {
             add("ID" to hit.id)
+            addAll(hit.filterLines(query))
             add(label("type") to label(if (hit.block) "block" else "item"))
             if (stack != null) {
                 add(label("stack") to stack.maxStackSize.toString())
                 if (stack.isDamageableItem) add(label("durability") to stack.maxDamage.toString())
                 if (count != null) add(label("inventory") to count.toString())
             } else add(label("namespace") to hit.id.substringBefore(':'))
-        }
+        }.distinctBy { it.first }.take(5)
         val line = minOf(25, box.h / 9)
         val hero = box.h - facts.size * line - 14
         val scale = ((hero - 32) / 16).coerceIn(1, 5)

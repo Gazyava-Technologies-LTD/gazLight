@@ -22,6 +22,7 @@ private val mint = 0xff89e9da.toInt()
 class SearchScreen internal constructor(
     private val snapshot: () -> ItemSnapshot,
     private val icon: (String) -> ItemStack?,
+    private val liveMenu: Boolean,
     private val restore: () -> Unit
 ) : Screen(Component.translatable("gazlight.search")) {
     private val icons = mutableMapOf<String, ItemStack>()
@@ -60,6 +61,7 @@ class SearchScreen internal constructor(
     }
 
     override fun setInitialFocus() = setInitialFocus(field)
+    override fun isPauseScreen() = !liveMenu && minecraft.hasSingleplayerServer()
     override fun onClose() = restore()
 
     override fun tick() {

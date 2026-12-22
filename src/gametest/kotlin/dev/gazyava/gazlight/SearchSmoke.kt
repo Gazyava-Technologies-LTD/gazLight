@@ -98,6 +98,8 @@ class SearchSmoke : FabricClientGameTest {
                 binding.setKey(binding.defaultKey)
                 KeyMapping.resetMapping()
             }
+            checkChat()
+            checkChest(world.server)
         }
         Unit
     }

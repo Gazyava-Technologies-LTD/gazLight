@@ -1,0 +1,19 @@
+package dev.gazyava.gazlight.ui
+
+internal enum class Theme(val title: String, val top: Int, val bottom: Int, val accent: Int, val slot: Int) {
+    GLASS("BlockGlass", 0xf137212a.toInt(), 0xf1171825.toInt(), 0xff89e9da.toInt(), 0xff493d49.toInt()),
+    CARBON("Carbon", 0xff20242c.toInt(), 0xff17191e.toInt(), 0xff95c7ff.toInt(), 0xff343b48.toInt()),
+    NATIVE("Native", 0xff363636.toInt(), 0xff191919.toInt(), 0xffffff55.toInt(), 0xff595959.toInt()),
+    FROST("Frost", 0xe6273954.toInt(), 0xec10253c.toInt(), 0xffb5efff.toInt(), 0xff415d77.toInt())
+}
+
+internal class Preferences {
+    var theme = Theme.GLASS
+    var reduced = false
+    var pause = true
+    val favorites = mutableSetOf<String>()
+
+    fun nextTheme() {
+        theme = Theme.entries[(theme.ordinal + 1) % Theme.entries.size]
+    }
+}

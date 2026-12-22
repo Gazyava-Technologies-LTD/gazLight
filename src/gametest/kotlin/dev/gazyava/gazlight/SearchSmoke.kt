@@ -90,7 +90,14 @@ class SearchSmoke : FabricClientGameTest {
             }
             waitTicks(2)
             takeScreenshot("almaz-1x")
-            onClient { check((it.gui.screen()!!.focused as EditBox).value == "алмаз") }
+            checkNavigation(1, 1024, 640)
+            input.resizeWindow(854, 480)
+            onClient {
+                it.options.guiScale().set(2)
+                it.resizeGui()
+            }
+            waitTicks(4)
+            checkNavigation(2, 854, 480)
             input.pressKey(InputConstants.KEY_ESCAPE)
             onClient {
                 check(it.gui.screen() == null && it.mouseHandler.isMouseGrabbed)

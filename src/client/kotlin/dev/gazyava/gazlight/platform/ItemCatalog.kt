@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.locale.Language
 import net.minecraft.resources.Identifier
+import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.slf4j.LoggerFactory
@@ -32,7 +33,7 @@ internal class ItemCatalog {
             val registry = BuiltInRegistries.ITEM
             registry.filter { it !== Items.AIR }.map { item ->
                 val id = registry.getKey(item)
-                ItemHit(id.toString(), current.getOrDefault(item.descriptionId, id.path))
+                ItemHit(id.toString(), current.getOrDefault(item.descriptionId, id.path), item is BlockItem)
             }
         } catch (failure: RuntimeException) {
             failed(failure)

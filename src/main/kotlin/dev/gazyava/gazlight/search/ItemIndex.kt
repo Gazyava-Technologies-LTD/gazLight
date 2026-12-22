@@ -3,7 +3,7 @@ package dev.gazyava.gazlight.search
 import java.text.Normalizer
 import java.util.Locale
 
-data class ItemHit(val id: String, val title: String)
+data class ItemHit(val id: String, val title: String, val block: Boolean = false)
 data class ItemSnapshot(val index: ItemIndex? = null, val failed: Boolean = false)
 
 private val whitespace = Regex("[\\p{Z}\\s]+")

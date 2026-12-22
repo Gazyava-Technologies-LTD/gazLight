@@ -1,0 +1,193 @@
+package dev.gazyava.gazlight.ui
+
+import dev.gazyava.gazlight.search.ItemHit
+import dev.gazyava.gazlight.search.ItemSnapshot
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.world.item.ItemStack
+
+internal data class Preview(val hit: ItemHit, val stack: ItemStack?, val count: Int?)
+
+private val ink = 0xff0e0b14.toInt()
+private val text = 0xfffff5ed.toInt()
+private val muted = 0xffd4c6cf.toInt()
+private const val LINE = 0x32ffffff
+
+internal class PanelPainter(private val font: Font, private val preferences: Preferences) {
+    private val theme get() = preferences.theme
+    private val accent get() = theme.accent
+    private var mouseX = 0
+    private var mouseY = 0
+
+    private fun fit(value: String, width: Int): String =
+        if (font.width(value) <= width) value
+        else font.plainSubstrByWidth(value, width - font.width("…")) + "…"
+
+    private fun GuiGraphicsExtractor.bevel(box: Box) = with(box) {
+        fill(x, y, right, y + 1, 0x4affffff)
+        fill(x, y + 1, x + 1, bottom, 0x30ffffff)
+        fill(x + 1, bottom - 2, right, bottom, 0x70000000)
+        fill(right - 2, y + 1, right, bottom - 2, 0x5c000000)
+    }
+
+    private fun GuiGraphicsExtractor.slot(box: Box, color: Int = theme.slot) {
+        with(box) {
+            fill(x, y, right, bottom, ink)
+            fill(x + 1, y + 1, right - 1, bottom - 1, color)
+            bevel(Box(x + 1, y + 1, w - 2, h - 2))
+        }
+    }
+
+    private fun GuiGraphicsExtractor.button(box: Box, value: String, active: Boolean = false, enabled: Boolean = true) {
+        slot(box)
+        val hover = enabled && box.contains(mouseX, mouseY)
+        if (hover) outline(box.x, box.y, box.w, box.h, accent)
+        val color = when {
+            !enabled -> 0xffb5aeb7.toInt()
+            active || hover -> accent
+            else -> text
+        }
+        centeredText(font, fit(value, box.w - 8), box.centerX, box.centerY - 4, color)
+    }
+
+    private fun GuiGraphicsExtractor.panel(box: Box) {
+        with(box) {
+            fill(x + 3, y + 5, right + 3, bottom + 5, 0x60000000)
+            fillGradient(x, y, right, bottom, theme.top, theme.bottom)
+            bevel(box)
+        }
+    }
+
+    fun draw(
+        g: GuiGraphicsExtractor, ui: PanelLayout, nav: SearchNavigation, snapshot: ItemSnapshot,
+        preview: Preview?, stack: (ItemHit) -> ItemStack?, x: Int, y: Int, copied: Boolean
+    ) = with(g) {
+        mouseX = x
+        mouseY = y
+        panel(ui.panel)
+        button(ui.back, "←")
+        button(ui.category, nav.category.label() + "  ▾")
+        button(ui.settings, "⚙")
+        val body = ui.body
+        fill(body.x, body.y, body.right, body.y + 1, LINE)
+        fill(body.x, body.bottom, body.right, body.bottom + 1, LINE)
+        val detail = nav.layer == Layer.PREVIEW
+        if (!detail || ui.expanded) drawList(g, ui, nav, snapshot, stack)
+        if (ui.expanded) fill(ui.list.right, body.y, ui.list.right + 1, body.bottom, LINE)
+        if (ui.expanded || detail) drawPreview(g, ui.preview, preview)
+        val brand = if (copied) label("copied") else "gazLight"
+        if (ui.previewButton.x - ui.controls.x >= font.width(brand) + 10) {
+            text(font, brand, ui.controls.x + 4, ui.controls.centerY - 4, if (copied) accent else muted)
+        }
+        val hasItem = nav.item != null
+        button(ui.previewButton, if (detail) label("back") + "  Esc" else label("preview") + "  Enter", detail, hasItem)
+        button(ui.actionButton, label("actions") + "  Ctrl K", enabled = hasItem)
+        button(ui.starButton, if (nav.favorite) "★" else "☆", nav.favorite, hasItem)
+    }
+
+    private fun drawList(
+        g: GuiGraphicsExtractor, ui: PanelLayout, nav: SearchNavigation, state: ItemSnapshot,
+        stack: (ItemHit) -> ItemStack?
+    ) = with(g) {
+        val list = ui.list
+        val count = if (nav.item == null) "0" else "${nav.selected + 1} / ${nav.hits.size}"
+        val head = label(if (state.failed) "failed" else "results")
+        text(font, fit(head, list.w - font.width(count) - 30), list.x + 12, list.y + 6, muted)
+        text(font, count, list.right - 12 - font.width(count), list.y + 6, muted)
+        if (nav.item == null) {
+            val status = when {
+                state.failed -> "failed"
+                state.index == null -> "loading"
+                else -> "empty"
+            }
+            centeredText(font, fit(label(status), list.w - 12), list.centerX, list.centerY, muted)
+        }
+        for (i in 0 until ui.rows) {
+            val hit = nav.visible(i) ?: break
+            val row = ui.row(i)
+            val chosen = nav.first + i == nav.selected
+            if (chosen || row.contains(mouseX, mouseY)) {
+                fill(row.x, row.y, row.right, row.bottom, if (chosen) 0x24ffffff else 0x12ffffff)
+                if (chosen) fill(row.x, row.y, row.x + 2, row.bottom, accent)
+            }
+            val icon = Box(row.x + 6, row.centerY - 11, 22, 22)
+            slot(icon)
+            val item = stack(hit)
+            if (item != null) item(item, icon.x + 3, icon.y + 3)
+            else centeredText(font, (i + 1).toString(), icon.centerX, icon.centerY - 4, accent)
+            val left = icon.right + 6
+            val space = row.right - left - 6
+            val twoLines = row.h >= 36
+            text(font, fit(hit.title, space), left, row.centerY - if (twoLines) 10 else 4, text)
+            if (twoLines) text(font, fit(hit.id, space), left, row.centerY + 3, muted)
+            else if (!ui.expanded && font.width(hit.title) + font.width(hit.id) + 12 <= space) {
+                text(font, hit.id, row.right - 6 - font.width(hit.id), row.centerY - 4, muted)
+            }
+        }
+        if (nav.hits.size > ui.rows) {
+            val track = list.h - 22
+            val size = maxOf(8, track * ui.rows / nav.hits.size)
+            val start = list.y + 19 + (track - size) * nav.first / (nav.hits.size - ui.rows)
+            fill(list.right - 4, start, list.right - 2, start + size, 0x88ffffff.toInt())
+        }
+    }
+
+    private fun drawPreview(g: GuiGraphicsExtractor, box: Box, preview: Preview?): Unit = with(g) {
+        if (preview == null) {
+            centeredText(font, label("select"), box.centerX, box.centerY - 4, muted)
+            return
+        }
+        val (hit, stack, count) = preview
+        val facts = buildList {
+            add("ID" to hit.id)
+            add(label("type") to label(if (hit.block) "block" else "item"))
+            if (stack != null) {
+                add(label("stack") to stack.maxStackSize.toString())
+                if (stack.isDamageableItem) add(label("durability") to stack.maxDamage.toString())
+                if (count != null) add(label("inventory") to count.toString())
+            } else add(label("namespace") to hit.id.substringBefore(':'))
+        }
+        val line = minOf(25, box.h / 9)
+        val hero = box.h - facts.size * line - 14
+        val scale = ((hero - 32) / 16).coerceIn(1, 5)
+        val center = box.y + hero / 2 - 3
+        if (stack != null) {
+            val frame = Box(box.centerX - scale * 8 - 5, center - scale * 8 - 5, scale * 16 + 10, scale * 16 + 10)
+            slot(frame)
+            pose().pushMatrix()
+            pose().translate((frame.x + 5).toFloat(), (frame.y + 5).toFloat())
+            pose().scale(scale.toFloat())
+            item(stack, 0, 0)
+            pose().popMatrix()
+        }
+        val nameY = if (stack == null) center - 10 else center + 8 * scale + 10
+        centeredText(font, fit(hit.title, box.w - 24), box.centerX, nameY, accent)
+        if (stack == null) centeredText(font, fit(label("world"), box.w - 24), box.centerX, center + 6, muted)
+        for ((i, fact) in facts.withIndex()) {
+            val (key, value) = fact
+            val y = box.bottom - 6 - (facts.size - i) * line
+            val left = box.x + 14
+            fill(left, y, box.right - 14, y + 1, LINE)
+            text(font, key, left, y + line / 2 - 4, muted)
+            val shown = fit(value, box.w - 38 - font.width(key))
+            text(font, shown, box.right - 14 - font.width(shown), y + line / 2 - 4, text)
+        }
+    }
+
+    fun menu(g: GuiGraphicsExtractor, ui: PanelLayout, nav: SearchNavigation, labels: List<String>, x: Int, y: Int) = with(g) {
+        nextStratum()
+        fill(ui.panel.x, ui.panel.y, ui.panel.right, ui.panel.bottom, 0xb00b0811.toInt())
+        val box = ui.menu(labels.size)
+        panel(box)
+        text(font, label(nav.layer.name.lowercase()), box.x + 12, box.y + 7, accent)
+        text(font, "Esc", box.right - 26, box.y + 7, muted)
+        for ((i, value) in labels.withIndex()) {
+            val option = ui.option(labels.size, i)
+            if (nav.option == i || option.contains(x, y)) {
+                fill(option.x, option.y, option.right, option.bottom, 0x24ffffff)
+                if (nav.option == i) fill(option.x, option.y, option.x + 2, option.bottom, accent)
+            }
+            text(font, fit(value, option.w - 16), option.x + 8, option.centerY - 4, text)
+        }
+    }
+}

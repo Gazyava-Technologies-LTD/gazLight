@@ -1,6 +1,7 @@
 package dev.gazyava.gazlight.platform
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.gazyava.gazlight.ui.Preferences
 import dev.gazyava.gazlight.ui.SearchScreen
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -20,6 +21,8 @@ import net.minecraft.client.gui.screens.inventory.ContainerScreen
 import net.minecraft.client.gui.screens.options.OptionsScreen
 
 class GazLightClient : ClientModInitializer {
+    private val preferences = Preferences()
+
     override fun onInitializeClient() {
         val mapping = KeyMappingHelper.registerKeyMapping(
             KeyMapping("key.gazlight.search", InputConstants.KEY_G, KeyMapping.Category.MISC)
@@ -75,7 +78,7 @@ class GazLightClient : ClientModInitializer {
         val focus = parent?.focused as? AbstractWidget
         val draft = if (parent is ChatScreen && focus is EditBox) ChatDraft.capture(focus) else null
         val chest = parent as? ContainerScreen
-        val screen = SearchScreen(catalog::snapshot, catalog::icon, chest != null || parent is ChatScreen) {
+        val screen = SearchScreen(catalog::snapshot, catalog::icon, chest != null || parent is ChatScreen, preferences) {
             val valid = client.player === player && client.level === level &&
                 (chest == null || player?.containerMenu === chest.menu)
             client.gui.setScreen(if (valid) parent else null)

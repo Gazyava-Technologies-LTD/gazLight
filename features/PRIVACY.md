@@ -1,0 +1,8 @@
+# Privacy and profiles
+Resolve global defaults → selected preset → account/world override → active safety restrictions. Hard restrictions always win. Apply policy at provider registration, display, action execution, alias/hotkey dispatch, persistence and export. Never trust display-only hiding. On ambiguous identity start an isolated temporary scope.
+- Singleplayer: eligible world tools enabled. Pause only if supported by the actual game state. Shared worlds continue ticking.
+- Multiplayer: observed storage enabled with user opt-out. Sorting, container guidance, chat and activity recording require per-server opt-in. Server policy remains authoritative.
+- Restricted: settings, items, calculator and recipes available. Block storage recording/lookup, sorting, container markers, chat history and activity history. Cancel pending restricted actions on transition.
+- Privacy hotkey: hide coordinates, IPs, names, private data, HUD markers and recent queries across gazLight surfaces. Suppress new user-history writes, purge queued sensitive events, prevent incidental diagnostic leakage. Explain that other mods and game UI remain outside this control. Incognito suppresses new history independently of masking.
+- No analytics, update checks, accounts, remote assets or custom server packets. User-selected external links and ordinary game actions are explicit. Redact diagnostics by default. Local SQLite is not encrypted by this design.
+- Confirmation policy covers point deletion, valuable drops, disconnect, data replacement and destructive commands. Show exact affected scope. Escape cancels. Avoid confirm-on-key-repeat. Restrictive profiles cannot be bypassed through presets.

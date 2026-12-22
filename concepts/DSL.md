@@ -1,0 +1,2 @@
+# Deferred exploration only
+Possible grammar: pipeline = invocation ("|" invocation)*. Invocation = registered verb followed by typed literals. Example: find diamond | storage. Types under consideration include ItemRef, Location, Number and List<T>. Require bounded parsing and static stage compatibility before any action. A future design must settle cancellation, ambiguity, preview, confirmation and privacy. No parser, evaluator, macro execution or script runtime in MVP. Single-action aliases and property filters remain independent.

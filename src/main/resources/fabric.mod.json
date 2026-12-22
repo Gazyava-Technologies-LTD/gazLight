@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "gazlight",
+  "version": "${version}",
+  "name": "gazLight",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.gazyava.gazlight.platform.GazLightClient"]
+  },
+  "depends": {
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabricloader": ">=0.20.1",
+    "fabric-api": ">=0.170.0",
+    "fabric-language-kotlin": ">=1.14.2+kotlin.2.4.21"
+  }
+}

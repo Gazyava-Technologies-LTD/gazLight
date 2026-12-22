@@ -1,0 +1,17 @@
+# Verification matrix
+## 0.1.0 regression commands
+- `.\gradlew.bat clean build` runs `ItemIndexTest` with Kotlin, JUnit and local classes only. Inspect `build/reports/tests/test/index.html`.
+- `.\gradlew.bat runClientGameTest` requires a graphics session. The separate `gazlight_smoke` test mod verifies that gazLight loaded from a JAR. It checks title focus, input, Diamond, no hits, remapping, a disposable integrated world, iron, movement input, Alt+Space, switching the language with a live query and returning to play. Inspect `build/run/clientGameTest/screenshots/` before the next clean or game test.
+- `.\gradlew.bat runClient` starts the regular development client. Check the physical keyboard and mouse separately. In a disposable world open with G, type a movement key, release it, then press Esc. Expect immediate camera control and no movement. Rebind in Controls, restart and verify the new key. Check Alt+Space only if the OS forwards it.
+
+## Full milestone matrix
+Use deterministic fixtures, fake clocks and seeded randomized JVM tests for domain logic. Run client smoke tests against the actual distribution. Report toolchain, hardware, sample size, commit and skipped checks. Keep sensitive data out of fixtures.
+- Search fixtures: алмаз, diamond, almaz, фдьфя, diamnd → diamond in top results. Exact ID wins. Switch language mid-query. Force slow A after fast B and verify B remains. Empty and invalid queries never execute. Test quoted tags, unmatched quotes, aliases and malicious JSON.
+- Input: title, gameplay, chat with draft, settings, chest, pause, disconnect. Check one Esc per layer, no repeated execution, no movement while typing. Snapshot compact, expanded, no hits, error, disabled, low resolution, 2× scale, Cyrillic and reduced motion. Check pointer hit boxes against pixels.
+- Storage: reopen after migration, corrupt file, full disk, expired observations, interrupted export, two accounts with identical coordinates, server switch during writes. Restricted mode blocks aliases as well as UI.
+- Inventory: generated plans preserve counts and protected slots, simulate partial stacks, incompatible components and menu closure. Verify in disposable local worlds.
+- Packaging: build with pinned wrapper. Launch clean Fabric and optional-mod profiles separately. Confirm client-only behavior, ordinary server join, resource reload and no unsolicited outbound traffic. Keep game smoke tests separate from pure JVM jobs.
+## Performance protocol
+Reference goals after warm-up: open ≤16 ms, search p95 ≤10 ms, extra memory ≤50 MiB vanilla or ≤150 MiB large pack, idle client thread mean ≤0.1 ms/tick, no synchronous render-thread file access. Compare matched baseline and enabled runs. Record heap and process memory separately. Use 1k, 10k and 100k synthetic documents, 200 warmups and 1000 mixed queries per run. Report p50/p95/p99, allocations and stale-result drops. Measure visible latency separately from engine time. Profile 6000 idle ticks and bursts of container updates. A missing measurement is unverified.
+## CI
+PR jobs for formatting, static checks, dependency review, JVM tests, JSON schemas, build and test JAR. Run benchmarks on comparable hardware and archive regressions. Use a separate smoke job when client resources permit. Draft changelog and release checksums for tags. GitHub Releases and Modrinth publishing require explicit owner action and configured credentials.

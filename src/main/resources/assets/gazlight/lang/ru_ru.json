@@ -1,0 +1,10 @@
+{
+  "key.gazlight.search": "gazLight · Поиск предметов",
+  "gazlight.search": "Название предмета или ID",
+  "gazlight.items": "Предметы",
+  "gazlight.empty": "Ничего не найдено",
+  "gazlight.loading": "Загрузка предметов…",
+  "gazlight.failed": "Ошибка индекса. Откройте поиск снова.",
+  "gazlight.navigate": "Выбрать",
+  "gazlight.close": "Закрыть"
+}

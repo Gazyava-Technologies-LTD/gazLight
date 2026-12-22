@@ -1,0 +1,10 @@
+{
+  "key.gazlight.search": "gazLight · Search items",
+  "gazlight.search": "Search by item name or ID",
+  "gazlight.items": "Items",
+  "gazlight.empty": "No matching items",
+  "gazlight.loading": "Loading items…",
+  "gazlight.failed": "Index failed. Reopen to retry.",
+  "gazlight.navigate": "Navigate",
+  "gazlight.close": "Close"
+}

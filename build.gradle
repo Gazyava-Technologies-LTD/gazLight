@@ -1,0 +1,63 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.17.21'
+    id 'org.jetbrains.kotlin.jvm' version '2.4.21'
+}
+
+group = 'dev.gazyava'
+version = '0.1.0'
+
+kotlin { jvmToolchain(25) }
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        gazlight {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+configurations {
+    searchTestLibraries {
+        canBeConsumed = false
+    }
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.3'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.170.0+26.3'
+    implementation 'net.fabricmc:fabric-language-kotlin:1.14.2+kotlin.2.4.21'
+
+    searchTestLibraries 'junit:junit:4.13.2'
+    searchTestLibraries 'org.jetbrains.kotlin:kotlin-stdlib:2.4.21'
+}
+
+processResources {
+    def modVersion = project.version
+    inputs.property 'version', modVersion
+    filesMatching('fabric.mod.json') { expand(version: modVersion) }
+}
+
+// Keep Minecraft and Fabric off the unit test classpath.
+sourceSets.test.compileClasspath = sourceSets.main.output + configurations.searchTestLibraries
+sourceSets.test.runtimeClasspath = sourceSets.test.output + sourceSets.test.compileClasspath
+test {
+    useJUnit()
+}
+
+fabricApi.configureTests {
+    createSourceSet = true
+    modId = 'gazlight_smoke'
+    enableGameTests = false
+    enableClientGameTests = true
+}
+
+// Exercise exactly the mod jar a player installs, keeping the test entrypoint separate.
+tasks.named('runClientGameTest') {
+    dependsOn tasks.jar
+    classpath = sourceSets.gametest.runtimeClasspath - sourceSets.main.output -
+        sourceSets.client.output + files(tasks.jar)
+    systemProperty 'fabric.client.gametest.modid', 'gazlight_smoke'
+}
